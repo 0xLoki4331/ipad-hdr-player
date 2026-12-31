@@ -86,8 +86,7 @@ final class UITests: XCTestCase {
         XCTAssert(app.staticTexts["NOW PLAYING"].waitForExistence(timeout: 5))
         sleep(4)   // the thumbnail is decoded from the file
         try shot("7-queue")
-        app.buttons["Chapters"].tap()
-        XCTAssert(app.staticTexts["This film has no chapters."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Chapters"].exists, "this film has none")
         point(0.1, 0.4).tap()
 
         app.buttons["Play"].tap()

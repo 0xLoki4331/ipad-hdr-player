@@ -132,17 +132,33 @@ struct SettingsPanel: View {
             }
         case .appearance:
             subpage("Appearance") {
-                fonts
-                slider("HDR", "sun.max", $hdr, in: 0.1...1, reset: SubtitleStyle.hdrDefault)
-                    .accessibilityLabel("Brightness in HDR and Dolby Vision")
-                slider("SDR", "sun.min", $sdr, in: 0.1...1, reset: SubtitleStyle.sdrDefault)
-                    .accessibilityLabel("Brightness in SDR")
-                note("How bright the subtitles are. HDR also covers Dolby Vision.")
-                row("Dim picture subtitles", "photo") { Toggle("Dim picture subtitles", isOn: $dimPictures).labelsHidden().tint(accent) }
-                note("Blu-ray subtitles are pictures: only their brightness can change.")
+                if hasPictureSubtitles {
+                    row("Dim these subtitles", "photo") { Toggle("Dim these subtitles", isOn: $dimPictures).labelsHidden().tint(accent) }
+                } else { fonts }
+                if !hasPictureSubtitles || dimPictures {
+                    if engine.dynamicRangeState.videoFormat == .sdr {   // as in SubtitleLayer
+                        slider("Brightness", "sun.max", $sdr, in: 0.1...1, reset: SubtitleStyle.sdrDefault)
+                        note("For SDR films. HDR films have their own setting.")
+                    } else {
+                        slider("Brightness", "sun.max", $hdr, in: 0.1...1, reset: SubtitleStyle.hdrDefault)
+                        note("For HDR and Dolby Vision films. SDR films have their own setting.")
+                    }
+                }
             }
         default: main
         }
+    }
+
+    /// Blu-ray and DVD subtitles are pictures, with a size, font and place of their own.
+    private var hasPictureSubtitles: Bool {
+        let codec = engine.subtitleTracks.first { $0.id == engine.activeSubtitleTrackIndex }?.codec.lowercased() ?? ""
+        return ["pgs", "dvb", "dvd", "vobsub", "xsub"].contains { codec.contains($0) }
+    }
+
+    /// The setting does nothing to stereo, and does not reach the engine's own decoder.
+    private var hasSpatialAudio: Bool {
+        engine.currentAVPlayerItem != nil
+            && (engine.audioTracks.first { $0.id == engine.activeAudioTrackIndex }?.channels ?? 0) > 2
     }
 
     private var main: some View {
@@ -151,23 +167,28 @@ struct SettingsPanel: View {
                 SectionHeader("Playback")
                 row("Speed", "gauge.with.needle") {
                     stepper("Speed", "\(player.speed.formatted(.number.precision(.fractionLength(0...2)))) ×",
+                            canGoDown: player.speed > 0.5, canGoUp: player.speed < Double(engine.maxSupportedRate),
                             down: { player.setSpeed(player.speed - 0.25) }, up: { player.setSpeed(player.speed + 0.25) })
                 }
                 row("Mode", "play.rectangle.on.rectangle") {
                     Picker("Mode", selection: $mode) { ForEach(PlayMode.allCases, id: \.self) { Text($0.rawValue) } }
                         .labelsHidden().tint(.white)
                 }
-                SectionHeader("Audio")
-                row("Spatial Audio", "person.spatialaudio.fill", note: "For multichannel audio") {
-                    Picker("Spatial Audio", selection: $spatialAudio) { Text("Off").tag(false); Text("On").tag(true) }
-                        .labelsHidden().tint(.white)
-                        .onChange(of: spatialAudio) { Player.applySpatialAudio(to: engine.currentAVPlayerItem) }
+                if hasSpatialAudio {
+                    SectionHeader("Audio")
+                    row("Spatial Audio", "person.spatialaudio.fill", note: "For multichannel audio") {
+                        Picker("Spatial Audio", selection: $spatialAudio) { Text("Off").tag(false); Text("On").tag(true) }
+                            .labelsHidden().tint(.white)
+                            .onChange(of: spatialAudio) { Player.applySpatialAudio(to: engine.currentAVPlayerItem) }
+                    }
                 }
                 SectionHeader("Interface")
                 row("Skip Interval", "arrow.clockwise") { intervals }
                 SectionHeader("Subtitles")
-                slider("Size", "textformat.size", $size, in: 0.5...2, reset: SubtitleStyle.sizeDefault)
-                link("Position", "arrow.up.and.down.square", to: .position)
+                if !hasPictureSubtitles {
+                    slider("Size", "textformat.size", $size, in: 0.5...2, reset: SubtitleStyle.sizeDefault)
+                    link("Position", "arrow.up.and.down.square", to: .position)
+                }
                 link("Appearance", "paintpalette", to: .appearance)
                 row("Delay", "stopwatch") {
                     stepper("Delay", "\(player.subtitleDelay.formatted(.number.precision(.fractionLength(0...2)))) s",
@@ -221,11 +242,12 @@ struct SettingsPanel: View {
         }.font(.subheadline.weight(.medium))
     }
 
-    private func stepper(_ title: String, _ value: String, down: @escaping () -> Void, up: @escaping () -> Void) -> some View {
+    private func stepper(_ title: String, _ value: String, canGoDown: Bool = true, canGoUp: Bool = true,
+                         down: @escaping () -> Void, up: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            round("minus", "\(title) down", down)
+            round("minus", "\(title) down", down).disabled(!canGoDown)
             Text(value).monospacedDigit().frame(width: 60)
-            round("plus", "\(title) up", up)
+            round("plus", "\(title) up", up).disabled(!canGoUp)
         }
     }
 
@@ -299,10 +321,12 @@ struct QueuePanel: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 14).frame(height: 36).background(accent, in: .capsule)
                 }.buttonStyle(.plain).disabled(screenshot != "Screenshot")
-                Picker("List", selection: $showsChapters) {
-                    Text("Playlist").tag(false)
-                    Text("Chapters").tag(true)
-                }.pickerStyle(.segmented).fixedSize()
+                if !engine.mediaChapters.isEmpty {
+                    Picker("List", selection: $showsChapters) {
+                        Text("Playlist").tag(false)
+                        Text("Chapters").tag(true)
+                    }.pickerStyle(.segmented).fixedSize()
+                }
             }
             Divider()
             ScrollView {
@@ -320,13 +344,10 @@ struct QueuePanel: View {
     }
 
     private var listHeight: Double {
-        min(showsChapters ? Double(max(engine.mediaChapters.count, 1)) * 50 : Double(player.playlist.count) * 66 + 8, 300)
+        min(showsChapters ? Double(engine.mediaChapters.count) * 50 : Double(player.playlist.count) * 66 + 8, 300)
     }
 
     @ViewBuilder private var chapters: some View {
-        if engine.mediaChapters.isEmpty {
-            Text("This film has no chapters.").font(.subheadline).foregroundStyle(.white.opacity(0.55))
-        }
         ForEach(engine.mediaChapters) { chapter in
             Button { Task { await player.seek(to: chapter.startSeconds) } } label: {
                 HStack {
