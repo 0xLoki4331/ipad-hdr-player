@@ -26,10 +26,13 @@ Reinstalling over the top with the same Apple ID keeps your videos; deleting the
 
 ## Controls
 
-- Swipe up or down on the **right** for brightness, on the **left** for volume. The bars at the top are sliders too.
-- Double-tap the right side to skip 10 seconds ahead, the left side to go back. Keep tapping to skip further.
-- Subtitle size, font, position and brightness (separate for HDR and SDR) are under the text-size button.
-- The half-filled circle switches a Dolby Vision film to its HDR10 picture, to compare the two.
+- Swipe up or down on the **right** for brightness, on the **left** for volume.
+- Double-tap the right side to skip ahead, the left side to go back. Keep tapping to skip further.
+- **Switches button:** speed, what happens when a film ends, how far a skip goes, and the subtitles' size,
+  position, font, brightness (separate for HDR and SDR) and delay.
+- **List button:** audio and subtitle tracks, and the format. A Dolby Vision film can be switched to the HDR10
+  picture inside it, to compare the two.
+- **Stack button, top right:** the other films in the app's folder, chapters, and screenshots.
+- Picture in Picture keeps playing outside the app, without subtitles.
 
-The line under the title shows the format, e.g. `Dolby Vision P8 · 3840×2160`. The subtitle language is
-remembered. If something will not play, `player-log.txt` in the app's folder says why.
+If something will not play, `player-log.txt` in the app's folder says why.

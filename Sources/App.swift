@@ -1,5 +1,6 @@
 import Combine
 import Engine
+import Photos
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -36,10 +37,25 @@ enum Log {
     }
 }
 
+/// What happens when a film ends.
+enum PlayMode: String, CaseIterable {
+    case once = "Play Once", playlist = "Playlist", repeatOne = "Repeat"
+    static let key = "playMode"
+}
+
 @MainActor
 final class Player: ObservableObject {
     let engine: AetherEngine
     let levels = Levels()
+    let pictureInPicture: PictureInPictureSession
+    /// The film playing and the ones around it in the app's folder.
+    @Published private(set) var playlist: [URL] = []
+    /// Kept from film to film, for watching a season at 1.25×.
+    @Published private(set) var speed = 1.0
+    /// Seconds the subtitles come later than the file says; negative is earlier.
+    @Published var subtitleDelay = 0.0
+    /// Crops the picture to fill the screen.
+    @Published var fillsScreen = false { didSet { engine.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect } }
     @Published private(set) var url: URL?
     @Published private(set) var failure: String?
     @Published private(set) var usesDolbyVision = true
@@ -53,7 +69,9 @@ final class Player: ObservableObject {
         EngineLog.handler = Log.write   // called on any thread; set before the engine, so its FFmpeg version line is kept
         engine = AetherEngine()
         engine.nativeAudioSessionActivationEnabled = true
-        engine.backgroundPlaybackEnabled = false   // leaving the app pauses the film
+        engine.backgroundPlaybackEnabled = false   // leaving the app pauses the film, unless it is in a window
+        pictureInPicture = PictureInPictureSession(engine: engine)
+        pictureInPicture.onRestoreUserInterface = { done in done(true) }   // the player screen is still open
 
         levels.fallbackVolume = { [engine] in engine.volume = $0 }
 
@@ -61,6 +79,11 @@ final class Player: ObservableObject {
             Log.write("[app] state \(state)")
             UIApplication.shared.isIdleTimerDisabled = state == .playing
         }.store(in: &subscriptions)
+        // After the current change is published, since both of these load again.
+        engine.$state.removeDuplicates().filter { $0 == .ended }.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.filmEnded()
+        }.store(in: &subscriptions)
+        pictureInPicture.$isActive.sink { [engine] in engine.backgroundPlaybackEnabled = $0 }.store(in: &subscriptions)
         engine.$hasFirstFrameReadyForDisplay.removeDuplicates().filter { $0 }.sink { [engine] _ in
             Log.write("[app] first frame: source \(engine.sourceVideoFormat), showing \(engine.videoFormat), route \(engine.videoRoute), DV profile \(engine.sourceDVProfile.map(String.init) ?? "none")")
         }.store(in: &subscriptions)
@@ -71,6 +94,9 @@ final class Player: ObservableObject {
         // Held until close(), not just for the load: the engine can reopen the file mid-session.
         holdsScope = newURL.startAccessingSecurityScopedResource()
         url = newURL
+        subtitleDelay = 0
+        let library = Self.libraryFiles()
+        playlist = library.contains(newURL) ? library : [newURL]
         let saved = UserDefaults.standard.double(forKey: Self.positionKey(newURL))
         load(from: saved > 0 ? saved : nil)
     }
@@ -78,6 +104,7 @@ final class Player: ObservableObject {
     func close() {
         guard let url else { return }
         savePosition()
+        pictureInPicture.stop()
         engine.stop()
         if holdsScope { url.stopAccessingSecurityScopedResource() }
         holdsScope = false
@@ -94,6 +121,44 @@ final class Player: ObservableObject {
     func selectSubtitle(_ track: TrackInfo?) {
         if let track { engine.selectSubtitleTrack(index: track.id) } else { engine.clearSubtitle() }
         UserDefaults.standard.set(track?.language, forKey: Self.subtitleLanguageKey)
+    }
+
+    func setSpeed(_ newSpeed: Double) {
+        speed = min(max(newSpeed, 0.5), Double(engine.maxSupportedRate))
+        engine.setRate(Float(speed))
+    }
+
+    /// Saves the picture on screen to Photos.
+    func takeScreenshot() async -> Bool {
+        guard let frame = await engine.captureDisplayedFrame() else { return false }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAsset(from: UIImage(cgImage: frame.image))
+            }
+            return true
+        } catch {
+            Log.write("[app] screenshot not saved: \(error)")
+            return false
+        }
+    }
+
+    private func filmEnded() {
+        switch UserDefaults.standard.string(forKey: PlayMode.key).flatMap(PlayMode.init) ?? .once {
+        case .once: break
+        case .repeatOne: load(from: nil)
+        case .playlist:
+            guard let url, let index = playlist.firstIndex(of: url), index + 1 < playlist.count else { return }
+            open(playlist[index + 1])
+        }
+    }
+
+    static func libraryFiles() -> [URL] {
+        let all = FileManager.default.enumerator(
+            at: .documentsDirectory, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles)
+        return (all?.allObjects as? [URL] ?? [])
+            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            .filter { !["txt", "srt", "nfo", "jpg", "png"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
     func skip(_ seconds: Double) {
@@ -153,6 +218,7 @@ final class Player: ObservableObject {
                     options.preferredSubtitleLanguages = [language]
                 }
                 try await engine.load(url: target, startPosition: start, options: options)
+                if speed != 1 { engine.setRate(Float(speed)) }
             } catch is CancellationError {
                 // A newer load replaced this one.
             } catch {
@@ -236,12 +302,5 @@ struct LibraryView: View {
         }
     }
 
-    private func refresh() {
-        let all = FileManager.default.enumerator(
-            at: .documentsDirectory, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles)
-        files = (all?.allObjects as? [URL] ?? [])
-            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-            .filter { !["txt", "srt", "nfo", "jpg", "png"].contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-    }
+    private func refresh() { files = Player.libraryFiles() }
 }

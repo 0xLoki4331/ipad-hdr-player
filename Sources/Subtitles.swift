@@ -32,69 +32,11 @@ enum SubtitleStyle {
     }
 }
 
-struct SubtitleStylePanel: View {
-    @AppStorage(SubtitleStyle.sizeKey) private var size = SubtitleStyle.sizeDefault
-    @AppStorage(SubtitleStyle.fontKey) private var font = ""
-    @AppStorage(SubtitleStyle.positionKey) private var position = SubtitleStyle.positionDefault
-    @AppStorage(SubtitleStyle.hdrKey) private var hdr = SubtitleStyle.hdrDefault
-    @AppStorage(SubtitleStyle.sdrKey) private var sdr = SubtitleStyle.sdrDefault
-    @AppStorage(SubtitleStyle.picturesKey) private var dimPictures = true
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Text("Subtitle style").font(.headline)
-                    Spacer()
-                    Button("Reset") {
-                        size = SubtitleStyle.sizeDefault; font = ""; position = SubtitleStyle.positionDefault
-                        hdr = SubtitleStyle.hdrDefault; sdr = SubtitleStyle.sdrDefault; dimPictures = true
-                    }
-                }
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(SubtitleStyle.fonts, id: \.id) { choice in
-                            Button { font = choice.id } label: {
-                                VStack(spacing: 4) {
-                                    Text("Aa").font(SubtitleStyle.font(choice.id, size: 24))
-                                    Text(choice.name).font(.caption2)
-                                }
-                                .frame(width: 72, height: 64)
-                                .background(.white.opacity(font == choice.id ? 0.25 : 0.08), in: .rect(cornerRadius: 14))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(choice.name)
-                            .accessibilityAddTraits(font == choice.id ? .isSelected : [])
-                        }
-                    }
-                }.scrollIndicators(.hidden)
-                slider("Size", value: $size, in: 0.5...2, low: "textformat.size.smaller", high: "textformat.size.larger")
-                slider("Position", value: $position, in: 0...1, low: "arrow.down", high: "arrow.up")
-                Divider()
-                slider("Brightness in HDR and Dolby Vision", value: $hdr, in: 0.1...1, low: "sun.min", high: "sun.max")
-                slider("Brightness in SDR", value: $sdr, in: 0.1...1, low: "sun.min", high: "sun.max")
-                Toggle("Also dim Blu-ray picture subtitles", isOn: $dimPictures)
-                Text("Font, size and position apply to text subtitles. Blu-ray picture subtitles are images.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }.padding(24)
-        }
-        .frame(width: 380, height: 520)
-    }
-
-    private func slider(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>,
-                        low: String, high: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(title, value: value.wrappedValue, format: .percent.precision(.fractionLength(0)))
-                .font(.subheadline)
-            Slider(value: value, in: range) { Text(title) }
-                minimumValueLabel: { Image(systemName: low) } maximumValueLabel: { Image(systemName: high) }
-        }
-    }
-}
-
 struct SubtitleLayer: View {
     @ObservedObject var engine: AetherEngine
     @ObservedObject var clock: PlaybackClock
+    /// Seconds later than the file says.
+    let delay: Double
     /// Keeps the text clear of the controls while they are up.
     let lifted: Bool
     /// Shows a sample when no line is on screen, so style changes are visible.
@@ -110,7 +52,7 @@ struct SubtitleLayer: View {
         // What the screen is showing now, not what the file claims to be.
         let level = Color(white: engine.dynamicRangeState.videoFormat == .sdr ? sdr : hdr)
         // Cues are stamped in source time, which can differ from currentTime.
-        let now = clock.sourceTime
+        let now = clock.sourceTime - delay
         let cues = engine.subtitleCues.filter { $0.startTime <= now && now < $0.endTime }
         GeometryReader { geo in
             ForEach(cues) { cue in
@@ -135,7 +77,7 @@ struct SubtitleLayer: View {
             .alignmentGuide(.bottom) { text in
                 let margin = geo.size.height * 0.02
                 let raised = margin + max(0, geo.size.height - 2 * margin - text.height) * position
-                return text.height + (lifted ? max(raised, 150) : raised)
+                return text.height + (lifted ? max(raised, 100) : raised)
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
             .animation(.easeInOut(duration: 0.25), value: lifted)

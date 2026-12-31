@@ -3,7 +3,16 @@ import Engine
 import MediaPlayer
 import SwiftUI
 
-/// Screen brightness and system volume, for the swipes and the bars at the top.
+let skipIntervalKey = "skipInterval"
+
+/// "0:39", "1:43:28"
+func timecode(_ seconds: Double) -> String {
+    guard seconds.isFinite, seconds >= 0 else { return "--:--" }
+    return Duration.seconds(seconds.rounded(.down))
+        .formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
+}
+
+/// Screen brightness and system volume, for the swipes and the bar at the top.
 @MainActor
 final class Levels: ObservableObject {
     enum Kind { case volume, brightness }
@@ -58,8 +67,11 @@ final class Levels: ObservableObject {
         flash(kind)
     }
 
-    /// Control Center and auto-brightness change it behind our back.
-    func readBrightness() { if let screen { brightness = screen.brightness } }
+    /// Control Center, auto-brightness and the buttons change these behind our back.
+    func read() {
+        if let screen { brightness = screen.brightness }
+        volume = Double(AVAudioSession.sharedInstance().outputVolume)
+    }
 
     private var screen: UIScreen? {
         UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen }.first
@@ -81,62 +93,67 @@ struct SystemVolumeView: UIViewRepresentable {
     func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }
 
-/// Both bars with the controls; otherwise only the one being changed, small and dim.
-struct LevelBars: View {
+/// The level being changed, small and dim at the top, gone a moment after the finger lifts.
+struct LevelBar: View {
     @ObservedObject var levels: Levels
-    let showBoth: Bool
-    let touched: () -> Void
+    private let width = 110.0
 
     var body: some View {
-        HStack(spacing: 12) {
-            if showBoth || levels.flashing == .volume {
-                LevelBar(title: "Volume", symbol: levels.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                         value: levels.volume) { levels.set(.volume, to: $0); touched() }
-            }
-            if showBoth || levels.flashing == .brightness {
-                LevelBar(title: "Brightness", symbol: "sun.max.fill",
-                         value: levels.brightness) { levels.set(.brightness, to: $0); touched() }
+        ZStack {
+            if let kind = levels.flashing {
+                let value = levels.value(kind)
+                let percent = value.formatted(.percent.precision(.fractionLength(0)))
+                HStack(spacing: 10) {
+                    Text(percent).font(.footnote.weight(.medium).monospacedDigit()).frame(width: 40, alignment: .leading)
+                    Capsule().fill(.white.opacity(0.25)).frame(width: width, height: 5)
+                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: width * value, height: 5) }
+                    Image(systemName: kind == .brightness ? "sun.max.fill" : value == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.footnote).frame(width: 20)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).frame(height: 36)
+                .glassEffect(.clear, in: .capsule)
+                .opacity(0.6)
+                .transition(.opacity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(kind == .brightness ? "Brightness" : "Volume")
+                .accessibilityValue(percent)
             }
         }
-        .opacity(showBoth ? 1 : 0.55)
         .animation(.easeInOut(duration: 0.25), value: levels.flashing)
-        .onReceive(NotificationCenter.default.publisher(for: UIScreen.brightnessDidChangeNotification)) { _ in
-            levels.readBrightness()
-        }
-        .onAppear { levels.readBrightness() }
+        .allowsHitTesting(false)
     }
 }
 
-private struct LevelBar: View {
-    let title: String
-    let symbol: String
-    let value: Double
-    let set: (Double) -> Void
-    @State private var start: Double?
-    @GestureState private var dragging = false
-    private let width = 96.0
+/// "0:10 →" with the new position, in the corner after a double tap.
+private struct SkipBadge: View {
+    let skipped: Double
+    let duration: Double
+    @ObservedObject var clock: PlaybackClock
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).font(.caption2).frame(width: 18)
-            Capsule().fill(.white.opacity(0.25)).frame(width: width, height: 4)
-                .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: width * value, height: 4) }
+        VStack(spacing: 7) {
+            HStack(spacing: 8) {
+                if skipped < 0 { Image(systemName: "arrow.left") }
+                Text(timecode(abs(skipped)))
+                if skipped > 0 { Image(systemName: "arrow.right") }
+                Spacer(minLength: 0)
+            }.font(.title2.bold())
+            GeometryReader { geo in
+                Capsule().fill(.white.opacity(0.3)).overlay(alignment: .leading) {
+                    Capsule().fill(.white).frame(width: geo.size.width * min(clock.currentTime / max(duration, 1), 1))
+                }
+            }.frame(height: 2)
+            HStack {
+                Text(timecode(clock.currentTime))
+                Spacer()
+                Text(timecode(duration)).foregroundStyle(.white.opacity(0.5))
+            }.font(.footnote)
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 12).frame(height: 32)
-        .glassEffect(.clear, in: .capsule)
-        .contentShape(Rectangle().inset(by: -8))
-        .gesture(DragGesture(minimumDistance: 2)
-            .updating($dragging) { _, state, _ in state = true }
-            .onChanged { drag in
-                if start == nil { start = value }
-                set((start ?? value) + drag.translation.width / width)
-            })
-        .onChange(of: dragging) { if !dragging { start = nil } }   // also when the system cancels the drag
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue(value.formatted(.percent.precision(.fractionLength(0))))
-        .accessibilityAdjustableAction { set(value + ($0 == .increment ? 0.1 : -0.1)) }
+        .monospacedDigit().foregroundStyle(.white)
+        .padding(.horizontal, 14).padding(.vertical, 12).frame(width: 132)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -144,11 +161,14 @@ private struct LevelBar: View {
 /// right for brightness and on the left for volume.
 struct TouchSurface: View {
     let player: Player
+    /// The controls show the time already, so the badge is only for when they are hidden.
+    let showsSkipBadge: Bool
     let toggleControls: () -> Void
     /// A drag keeps the level it began with; `kind` is nil when the drag is not ours to handle.
     @State private var drag: (kind: Levels.Kind?, start: Double)?
     @GestureState private var dragging = false
     @State private var skipped = 0.0
+    @AppStorage(skipIntervalKey) private var interval = 10
 
     var body: some View {
         GeometryReader { geo in
@@ -163,13 +183,9 @@ struct TouchSurface: View {
                 .accessibilityLabel("Show or hide controls")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { toggleControls() }
-            if skipped != 0 {
-                Label("\(Int(abs(skipped))) s", systemImage: skipped > 0 ? "forward.fill" : "backward.fill")
-                    .font(.headline.monospacedDigit()).foregroundStyle(.white)
-                    .padding(.horizontal, 20).frame(height: 48)
-                    .glassEffect(.clear, in: .capsule)
-                    .position(x: geo.size.width * (skipped > 0 ? 0.82 : 0.18), y: geo.size.height / 2)
-                    .allowsHitTesting(false).transition(.opacity)
+            if skipped != 0, showsSkipBadge {
+                SkipBadge(skipped: skipped, duration: player.engine.duration, clock: player.engine.clock)
+                    .padding(24).allowsHitTesting(false).transition(.opacity)
             }
         }
         .onChange(of: dragging) { if !dragging { drag = nil } }
@@ -181,7 +197,7 @@ struct TouchSurface: View {
     }
 
     private func skip(right: Bool) {
-        let step = right ? 10.0 : -10.0
+        let step = Double(right ? interval : -interval)
         skipped = skipped * step > 0 ? skipped + step : step
         player.skip(step)
     }
@@ -195,7 +211,7 @@ struct TouchSurface: View {
                     let ours = abs(change.translation.height) > abs(change.translation.width)
                         && change.startLocation.y > 40 && change.startLocation.y < size.height - 40
                     let kind: Levels.Kind = change.startLocation.x > size.width / 2 ? .brightness : .volume
-                    if ours, kind == .brightness { player.levels.readBrightness() }
+                    if ours { player.levels.read() }
                     drag = (ours ? kind : nil, player.levels.value(kind))
                 }
                 guard let drag, let kind = drag.kind else { return }

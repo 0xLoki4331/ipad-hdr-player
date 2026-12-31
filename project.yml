@@ -35,6 +35,9 @@ targets:
         # "Open URL" is typically a plain-http server on the home network.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        # Lets a film go on in its picture-in-picture window.
+        UIBackgroundModes: [audio]
+        NSPhotoLibraryAddUsageDescription: Saves the screenshots you take of a film.
         NSLocalNetworkUsageDescription: Plays videos from servers on your home network.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Video

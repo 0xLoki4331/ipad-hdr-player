@@ -1,52 +1,67 @@
 import Engine
 import SwiftUI
 
-struct PlayerScreen: View {
-    private enum Panel { case audio, subtitles, style, picture }
+/// The panels that open in a corner over the player. Position and appearance are pages of the settings.
+enum Panel { case tracks, settings, position, appearance, queue }
 
+struct PlayerScreen: View {
     @ObservedObject var player: Player
     @ObservedObject var engine: AetherEngine
     @State private var showControls = true
     /// Changes on every interaction, which restarts the auto-hide countdown.
     @State private var lastTouch = Date()
     @State private var panel: Panel?
+    @AppStorage(skipIntervalKey) private var interval = 10
+
+    private var isStyling: Bool { [.settings, .position, .appearance].contains(panel) }
 
     var body: some View {
         ZStack {
             Color.black
             AetherPlayerSurface(engine: engine)
-            SubtitleLayer(engine: engine, clock: engine.clock,
-                          lifted: controlsVisible && panel != .style, showsSample: panel == .style)
+            SubtitleLayer(engine: engine, clock: engine.clock, delay: player.subtitleDelay,
+                          lifted: controlsVisible && panel != .position, showsSample: isStyling)
             SystemVolumeView(view: player.levels.volumeView).frame(width: 1, height: 1).opacity(0.02)
                 .allowsHitTesting(false).accessibilityHidden(true)
-            TouchSurface(player: player) { showControls.toggle(); lastTouch = .now }
+            // Clear glass needs something dark behind it to stay readable over a bright picture. Not
+            // while styling subtitles: their brightness has to be judged against the real picture.
+            Color.black.opacity(controlsVisible && !isStyling ? 0.35 : 0).allowsHitTesting(false)
+            TouchSurface(player: player, showsSkipBadge: !controlsVisible) { showControls = !controlsVisible; lastTouch = .now }
             if let message = player.failure ?? engineError {
                 ContentUnavailableView("Can't play this", systemImage: "exclamationmark.triangle",
                                        description: Text(message)).allowsHitTesting(false)
-            }
-            if controlsVisible {
-                controls.transition(.opacity)
             } else if isWaiting {
                 ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
             }
-            LevelBars(levels: player.levels, showBoth: controlsVisible) { lastTouch = .now }
-                .padding(.top, 32).frame(maxHeight: .infinity, alignment: .top)
+            if controlsVisible { controls.transition(.opacity) }
+            if let panel { panelLayer(panel).transition(.opacity) }
+            LevelBar(levels: player.levels)
+                .padding(.top, 38).frame(maxHeight: .infinity, alignment: .top)
         }
         .foregroundStyle(.white)
         .animation(.easeInOut(duration: 0.25), value: controlsVisible)
+        .animation(.easeInOut(duration: 0.2), value: panel)
         .ignoresSafeArea()
-        .statusBarHidden()
+        .statusBarHidden(!controlsVisible)
         .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
         .defersSystemGestures(on: .vertical)   // so a brightness swipe does not pull down Control Center
         .task(id: lastTouch) {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled { showControls = false }
+            if !Task.isCancelled, engine.state == .playing { showControls = false }
         }
-        .onChange(of: panel == nil) { showControls = true; lastTouch = .now }
+        .onChange(of: panel) { showControls = true; lastTouch = .now }
+        .onChange(of: engine.state) { lastTouch = .now }
+        .onChange(of: player.url) { panel = nil }
     }
 
-    /// Always visible unless a film is actually running, so Close can never be out of reach.
-    private var controlsVisible: Bool { showControls || panel != nil || engine.state != .playing }
+    /// Can be hidden while a film plays or is paused. Otherwise always there, so Close is never out of reach.
+    private var controlsVisible: Bool {
+        if showControls || panel != nil { return true }
+        switch engine.state {
+        case .playing, .paused, .seeking: return false
+        default: return true
+        }
+    }
 
     private var engineError: String? {
         if case .error(let message) = engine.state { return message }
@@ -63,173 +78,80 @@ struct PlayerScreen: View {
     // MARK: Controls
 
     private var controls: some View {
-        ZStack {
-            // Clear glass needs something dark behind it to stay readable over a bright picture.
-            LinearGradient(stops: [.init(color: .black.opacity(0.5), location: 0), .init(color: .black.opacity(0.2), location: 0.25),
-                                   .init(color: .black.opacity(0.2), location: 0.6), .init(color: .black.opacity(0.7), location: 1)],
-                           startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
-            HStack(spacing: 72) {
-                transport("Back 10 seconds", "gobackward.10", size: 34) { player.skip(-10) }
-                if isWaiting {
-                    ProgressView().controlSize(.large).tint(.white).frame(width: 80, height: 80)
-                } else {
-                    transport(engine.state == .playing ? "Pause" : "Play",
-                              engine.state == .playing ? "pause.fill" : "play.fill", size: 54) { player.togglePlay() }
-                }
-                transport("Forward 10 seconds", "goforward.10", size: 34) { player.skip(10) }
-            }
-            GlassEffectContainer {
-                VStack(spacing: 10) {
-                    HStack {
-                        icon("Close", "xmark") { player.close() }.glassEffect(.clear.interactive(), in: .circle)
-                        Spacer()
+        GlassEffectContainer {
+            VStack {
+                HStack(spacing: 12) {
+                    pill { icon("Close", "xmark") { player.close() } }
+                    pill {
+                        icon(player.fillsScreen ? "Fit picture" : "Fill screen",
+                             player.fillsScreen ? "rectangle.compress.vertical" : "rectangle.expand.vertical") {
+                            player.fillsScreen.toggle()
+                        }
+                        if PictureInPictureSession.isSupported {
+                            icon("Picture in Picture", "pip.enter") { player.pictureInPicture.start() }
+                        }
                     }
                     Spacer()
-                    HStack(alignment: .bottom) {
-                        titles
-                        Spacer()
-                        panelButtons
+                    pill { icon("Now playing", "play.square.stack") { panel = .queue } }
+                }
+                .padding(.horizontal, 20)
+                Spacer()
+                HStack(spacing: 14) {
+                    pill {
+                        icon("Back \(interval) seconds", "gobackward.\(interval)") { player.skip(-Double(interval)) }
+                        icon(engine.state == .playing ? "Pause" : "Play",
+                             engine.state == .playing ? "pause.fill" : "play.fill", size: 24) { player.togglePlay() }
+                        icon("Forward \(interval) seconds", "goforward.\(interval)") { player.skip(Double(interval)) }
                     }
                     Scrubber(player: player, engine: engine, clock: engine.clock) { lastTouch = .now }
+                        .padding(.horizontal, 24).frame(height: 46)
+                        .glassEffect(.clear, in: .capsule)
+                    pill {
+                        icon("Settings", "switch.2") { panel = .settings }
+                        icon("Audio and subtitles", "list.bullet") { panel = .tracks }
+                    }
                 }
+                .padding(.horizontal, 48)
+                .opacity(panel == .position ? 0 : 1)   // the text being moved may sit right there
             }
-            .padding(.horizontal, 36).padding(.vertical, 24)
         }
+        .padding(.top, 36).padding(.bottom, 36)
     }
 
-    private var titles: some View {
-        let name = player.url.map { displayTitle($0.lastPathComponent) }
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(name?.title ?? "").font(.title2.bold()).lineLimit(1)
-            Text([name?.detail, badge].compactMap { $0 }.joined(separator: "  ·  "))
-                .font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-        }.shadow(color: .black.opacity(0.5), radius: 6)
+    private func pill(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 0, content: content).glassEffect(.clear.interactive(), in: .capsule)
     }
 
-    private var panelButtons: some View {
-        HStack(spacing: 0) {
-            // Profile 5 has no ordinary HDR picture underneath to compare with.
-            if let profile = engine.sourceDVProfile, profile != 5 {
-                panelButton("Picture", "circle.lefthalf.filled", .picture) { picturePanel }
-            }
-            panelButton("Audio", "waveform", .audio) {
-                TrackList(title: "Audio", tracks: engine.audioTracks, selected: engine.activeAudioTrackIndex, canTurnOff: false) {
-                    if let track = $0 { engine.selectAudioTrack(index: track.id) }
-                    panel = nil
-                }
-            }
-            panelButton("Subtitles", "captions.bubble", .subtitles) {
-                TrackList(title: "Subtitles", tracks: engine.subtitleTracks, selected: engine.activeSubtitleTrackIndex, canTurnOff: true) {
-                    player.selectSubtitle($0)
-                    panel = nil
-                }
-            }
-            panelButton("Subtitle style", "textformat.size", .style) { SubtitleStylePanel() }
-        }
-        .padding(.horizontal, 6)
-        .glassEffect(.clear.interactive(), in: .capsule)
-    }
-
-    private var picturePanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Picture").font(.headline)
-            Picker("Picture", selection: Binding(get: { player.usesDolbyVision }, set: { player.setDolbyVision($0) })) {
-                Text("Dolby Vision").tag(true)
-                Text("HDR10").tag(false)
-            }.pickerStyle(.segmented)
-            Text("HDR10 shows the same film without its Dolby Vision data, to compare the two. The next film starts in Dolby Vision again.")
-                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.padding(24).frame(width: 340)
-    }
-
-    private func transport(_ title: String, _ symbol: String, size: Double, action: @escaping () -> Void) -> some View {
+    private func icon(_ title: String, _ symbol: String, size: Double = 18, action: @escaping () -> Void) -> some View {
         Button { action(); lastTouch = .now } label: {
             Image(systemName: symbol).font(.system(size: size, weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 80, height: 80).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).shadow(color: .black.opacity(0.4), radius: 8).accessibilityLabel(title)
-    }
-
-    private func icon(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
-                .frame(width: 48, height: 48).contentShape(Rectangle())
+                .frame(width: 50, height: 46).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(title)
     }
 
-    private func panelButton(_ title: String, _ symbol: String, _ which: Panel,
-                             @ViewBuilder content: @escaping () -> some View) -> some View {
-        icon(title, symbol) { panel = which }
-            .popover(isPresented: Binding(get: { panel == which }, set: { if !$0, panel == which { panel = nil } }),
-                     content: content)
-    }
+    // MARK: Panels
 
-    /// What the file is and, when it differs, what the screen is getting.
-    private var badge: String? {
-        guard engine.videoRoute != .none else { return nil }
-        var source = name(engine.sourceVideoFormat)
-        let shown = name(engine.videoFormat)
-        let matches = source == shown
-        if let profile = engine.sourceDVProfile { source += " P\(profile)" }
-        return [matches ? source : "\(source) → \(shown)", "\(engine.sourceVideoWidth)×\(engine.sourceVideoHeight)",
-                engine.videoRoute == .software ? "software" : nil].compactMap { $0 }.joined(separator: "  ·  ")
-    }
-
-    private func name(_ format: VideoFormat) -> String {
-        switch format {
-        case .sdr: return "SDR"
-        case .hdr10: return "HDR10"
-        case .hdr10Plus: return "HDR10+"
-        case .dolbyVision: return "Dolby Vision"
-        case .hlg: return "HLG"
-        }
-    }
-}
-
-private struct TrackList: View {
-    let title: String
-    let tracks: [TrackInfo]
-    let selected: Int?
-    let canTurnOff: Bool
-    let pick: (TrackInfo?) -> Void
-
-    var body: some View {
-        List {
-            Section(title) {
-                if canTurnOff { row("Off", nil, isSelected: selected == nil) { pick(nil) } }
-                ForEach(tracks) { track in
-                    let language = track.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }
-                    let format = track.channels > 0 ? "\(track.codec.uppercased()) \(track.channels) ch" : nil
-                    let detail = [language == nil || track.name == language ? nil : track.name, format]
-                    row(language ?? track.name, detail.compactMap { $0 }.joined(separator: " · "),
-                        isSelected: track.id == selected) { pick(track) }
+    private func panelLayer(_ open: Panel) -> some View {
+        ZStack(alignment: open == .queue ? .topTrailing : .bottomTrailing) {
+            Color.clear.contentShape(Rectangle()).onTapGesture { panel = nil }
+                .accessibilityLabel("Close panel").accessibilityAddTraits(.isButton)
+            Group {
+                switch open {
+                case .tracks: TracksPanel(player: player, engine: engine)
+                case .queue: QueuePanel(player: player, engine: engine)
+                case .settings, .position, .appearance: SettingsPanel(player: player, engine: engine, page: $panel)
                 }
             }
+            .frame(width: 370)
+            .clipShape(.rect(cornerRadius: 34))
+            .glassEffect(.regular, in: .rect(cornerRadius: 34))
+            .padding(.horizontal, 12).padding(.vertical, 36)
         }
-        .scrollContentBackground(.hidden)
-        .frame(width: 340, height: min(Double(tracks.count) * 60 + 150, 520))
-    }
-
-    private func row(_ title: String, _ detail: String?, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    if let detail, !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
-                }
-                Spacer()
-                if isSelected { Image(systemName: "checkmark").fontWeight(.semibold) }
-            }.contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .listRowBackground(Color.white.opacity(isSelected ? 0.15 : 0.05))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-/// Separate view so the 10 Hz clock redraws only this, not the whole player. No glass here: it
-/// makes a thin line harder to read, and Apple's own player leaves it off too.
+/// Separate view so the 10 Hz clock redraws only this, not the whole player.
 private struct Scrubber: View {
     let player: Player
     @ObservedObject var engine: AetherEngine
@@ -240,9 +162,10 @@ private struct Scrubber: View {
 
     var body: some View {
         let time = min(target ?? clock.currentTime, end)
-        VStack(spacing: 2) {
+        HStack(spacing: 14) {
+            Text(timecode(time))
             GeometryReader { geo in
-                Capsule().fill(.white.opacity(0.3))
+                Capsule().fill(.white.opacity(0.25))
                     .overlay(alignment: .leading) { Rectangle().fill(.white).frame(width: geo.size.width * time / end) }
                     .clipShape(Capsule())
                     .frame(height: dragging ? 12 : 6)
@@ -250,13 +173,10 @@ private struct Scrubber: View {
                     .gesture(DragGesture(minimumDistance: 0)
                         .updating($dragging) { _, state, _ in state = true }
                         .onChanged { target = min(max($0.location.x / geo.size.width, 0), 1) * end; touched() })
-            }.frame(height: 32)
-            HStack {
-                Text(timecode(time))
-                Spacer()
-                Text("-" + timecode(end - time))
-            }.font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(.white.opacity(0.75))
+            }
+            Text("-" + timecode(end - time))
         }
+        .font(.callout.weight(.medium).monospacedDigit())
         .animation(.easeOut(duration: 0.15), value: dragging)
         // Not onEnded: that is never called when the system cancels a drag, which would leave the bar stuck.
         .onChange(of: dragging) {
@@ -273,9 +193,4 @@ private struct Scrubber: View {
     }
 
     private var end: Double { max(engine.duration, 1) }
-
-    private func timecode(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "--:--" }
-        return Duration.seconds(seconds).formatted(.time(pattern: .hourMinuteSecond))
-    }
 }

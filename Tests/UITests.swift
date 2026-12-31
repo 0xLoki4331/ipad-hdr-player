@@ -33,40 +33,67 @@ final class UITests: XCTestCase {
         XCTAssert(app.buttons["Play"].waitForExistence(timeout: 5))
         try shot("1-controls")
 
+        // Skipping, with the controls hidden and then with them up.
         let start = position
+        point(0.5, 0.25).tap()
+        XCTAssert(app.buttons["Play"].waitForNonExistence(timeout: 5), "a tap should hide the controls, paused or not")
         point(0.85, 0.35).doubleTap()
         try shot("2-skip")
+        sleep(2)   // a single tap right after a double tap skips again
+        point(0.5, 0.25).tap()
+        XCTAssert(app.buttons["Play"].waitForExistence(timeout: 5))
         waitForPosition(start + 10)
         point(0.15, 0.35).doubleTap()
         waitForPosition(start)
 
-        let brightness = level("Brightness"), volume = level("Volume")
-        swipeUp(x: 0.85)
-        XCTAssertGreaterThan(level("Brightness"), brightness, "right side should raise the brightness")
-        XCTAssertEqual(level("Volume"), volume, "right side must leave the volume alone")
+        for (x, label) in [(0.85, "Brightness"), (0.15, "Volume")] {
+            swipe(x: x, from: 0.6, to: 0.45)
+            let up = level(label)
+            swipe(x: x, from: 0.45, to: 0.6)
+            XCTAssertGreaterThan(up, level(label), "\(label) should follow the finger")
+        }
 
-        app.buttons["Subtitle style"].tap()
-        XCTAssert(app.buttons["Georgia"].waitForExistence(timeout: 5))
+        // Settings: each change has to show on the real subtitle.
+        app.buttons["Settings"].tap()
+        XCTAssert(app.buttons["Appearance"].waitForExistence(timeout: 5))
+        try shot("3-settings")
+        app.buttons["Speed up"].tap()
+        XCTAssert(app.staticTexts["1.25 ×"].waitForExistence(timeout: 3))
+        app.buttons["30 seconds"].tap()
         let before = app.staticTexts["Subtitle works"].frame
-        app.buttons["Georgia"].tap()
         app.sliders["Size"].adjust(toNormalizedSliderPosition: 0.6)
+        app.buttons["Appearance"].tap()
+        XCTAssert(app.buttons["Rounded"].waitForExistence(timeout: 5))
+        app.buttons["Rounded"].tap()
+        try shot("4-appearance")
+        app.buttons["Back to settings"].tap()
+        app.buttons["Position"].tap()
+        XCTAssert(app.sliders["Position"].waitForExistence(timeout: 5))
         app.sliders["Position"].adjust(toNormalizedSliderPosition: 0.6)
-        try shot("3-style")
+        try shot("5-position")
         let after = app.staticTexts["Subtitle works"].frame
         XCTAssertGreaterThan(after.height, before.height, "size slider")
         XCTAssertLessThan(after.midY, before.midY, "position slider")
-        point(0.1, 0.4).tap()   // closes the panel
+        point(0.1, 0.4).tap()
+        XCTAssert(app.buttons["Forward 30 seconds"].waitForExistence(timeout: 5), "skip interval")
 
-        app.buttons["Subtitles"].tap()
+        app.buttons["Audio and subtitles"].tap()
         XCTAssert(app.buttons["Off"].waitForExistence(timeout: 5))
-        try shot("4-tracks")
+        try shot("6-tracks")
+        point(0.1, 0.4).tap()
+
+        app.buttons["Now playing"].tap()
+        XCTAssert(app.staticTexts["NOW PLAYING"].waitForExistence(timeout: 5))
+        sleep(4)   // the thumbnail is decoded from the file
+        try shot("7-queue")
+        app.buttons["Chapters"].tap()
+        XCTAssert(app.staticTexts["This film has no chapters."].waitForExistence(timeout: 5))
         point(0.1, 0.4).tap()
 
         app.buttons["Play"].tap()
-        point(0.5, 0.25).tap()
-        XCTAssert(app.buttons["Pause"].waitForNonExistence(timeout: 6), "controls should hide")
-        swipeUp(x: 0.85)
-        try shot("5-swipe-while-playing")
+        XCTAssert(app.buttons["Pause"].waitForNonExistence(timeout: 9), "controls should hide by themselves")
+        swipe(x: 0.85, from: 0.6, to: 0.45)
+        try shot("8-swipe-while-playing")
     }
 
     // MARK: Helpers
@@ -75,8 +102,8 @@ final class UITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
     }
 
-    private func swipeUp(x: Double) {
-        point(x, 0.6).press(forDuration: 0.05, thenDragTo: point(x, 0.4))
+    private func swipe(x: Double, from: Double, to: Double) {
+        point(x, from).press(forDuration: 0.05, thenDragTo: point(x, to))
     }
 
     private func value(_ label: String) -> String {
