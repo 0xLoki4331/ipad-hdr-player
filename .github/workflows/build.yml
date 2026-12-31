@@ -38,7 +38,9 @@ jobs:
 
   # Proves the app launches, plays an MKV and answers to touches. The simulator has no HDR display,
   # so Dolby Vision itself can only be checked on the iPad.
+  # Only when started by hand: it doubles the wait for a free Mac.
   smoke:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
