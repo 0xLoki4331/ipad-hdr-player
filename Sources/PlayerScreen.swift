@@ -43,7 +43,6 @@ struct PlayerScreen: View {
                 panelLayer(panel).transition(grow(from: panel == .queue ? .topTrailing : .bottomTrailing))
             }
             FormatBadge(player: player, engine: engine)
-                .padding(.top, 44).frame(maxHeight: .infinity, alignment: .top)
             LevelBar(levels: player.levels)
                 .padding(.top, 39).padding(.trailing, controlsVisible ? 80 : 20)   // clear of the round button
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
