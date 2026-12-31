@@ -1,7 +1,7 @@
 import Engine
 import SwiftUI
 
-private let accent = Color(red: 0.35, green: 0.72, blue: 1)
+let accent = Color(red: 0.35, green: 0.72, blue: 1)
 
 /// "Audio ————————"
 private struct SectionHeader: View {

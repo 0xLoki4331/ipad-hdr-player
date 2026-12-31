@@ -12,6 +12,7 @@ struct PlayerScreen: View {
     @State private var lastTouch = Date()
     @State private var panel: Panel?
     @AppStorage(skipIntervalKey) private var interval = 10
+    var look = Look()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isStyling: Bool { [.settings, .position, .appearance].contains(panel) }
@@ -40,7 +41,8 @@ struct PlayerScreen: View {
             }
             controls.allowsHitTesting(controlsVisible)
             if let panel {
-                panelLayer(panel).transition(grow(from: panel == .queue ? .topTrailing : .bottomTrailing))
+                panelLayer(panel).arrives(look.panelEntrance, from: CGSize(width: 390, height: 0),
+                                          corner: panel == .queue ? .topTrailing : .bottomTrailing, reduceMotion: reduceMotion)
             }
             FormatBadge(player: player, engine: engine)
             LevelBar(levels: player.levels)
@@ -48,8 +50,8 @@ struct PlayerScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .foregroundStyle(.white)
-        .animation(.smooth(duration: 0.35), value: controlsVisible)
-        .animation(.bouncy(duration: 0.4), value: panel)
+        .animation(look.controlsFeel.animation(look.controlsDuration), value: controlsVisible)
+        .animation(look.panelFeel.animation(look.panelDuration), value: panel)
         .ignoresSafeArea()
         .statusBarHidden(!controlsVisible)
         .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
@@ -96,7 +98,7 @@ struct PlayerScreen: View {
                         round { icon("Now playing", "play.square.stack") { panel = .queue } }
                     }
                     .padding(.horizontal, 20)
-                    .transition(slide(-40))
+                    .arrives(look.controlsEntrance, from: CGSize(width: 0, height: -40), corner: .top, reduceMotion: reduceMotion)
                 }
                 Spacer()
                 if controlsVisible {
@@ -117,7 +119,7 @@ struct PlayerScreen: View {
                     }
                     .padding(.horizontal, 65)
                     .opacity(panel == .position ? 0 : 1)   // the text being moved may sit right there
-                    .transition(slide(40))
+                    .arrives(look.controlsEntrance, from: CGSize(width: 0, height: 40), corner: .bottom, reduceMotion: reduceMotion)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)   // the same size with the rows gone
@@ -133,19 +135,9 @@ struct PlayerScreen: View {
         content().frame(width: 45, height: 45).glassEffect(.regular.interactive(), in: .circle)
     }
 
-    private func icon(_ title: String, _ symbol: String, size: Double = 18, motion: IconButton.Motion = .bounce,
+    private func icon(_ title: String, _ symbol: String, size: Double = 18, motion: IconButton.Motion = .tap,
                       action: @escaping () -> Void) -> some View {
         IconButton(title: title, symbol: symbol, size: size, motion: motion) { action(); lastTouch = .now }
-    }
-
-    /// Controls glide in from the edge they sit at.
-    private func slide(_ distance: Double) -> AnyTransition {
-        reduceMotion ? AnyTransition.opacity : AnyTransition.offset(y: distance).combined(with: .opacity)
-    }
-
-    /// Panels grow out of the corner their button is in.
-    private func grow(from corner: UnitPoint) -> AnyTransition {
-        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.8, anchor: corner).combined(with: .opacity)
     }
 
     // MARK: Panels
@@ -169,22 +161,34 @@ struct PlayerScreen: View {
     }
 }
 
-/// Moves when tapped: the skip arrows turn their own way, play and pause change into each other, the rest bounce.
-private struct IconButton: View {
-    enum Motion { case bounce, forward, back, replace }
+/// Moves when tapped: the skip arrows turn their own way, play and pause change into each other, the rest
+/// do what was chosen on the preview page.
+struct IconButton: View {
+    enum Motion { case tap, forward, back, replace }
     let title: String
     let symbol: String
-    let size: Double
-    let motion: Motion
+    var size = 18.0
+    var motion = Motion.tap
     let action: () -> Void
+    var look = Look()
     @State private var taps = 0
+    /// Counted per effect, so that choosing another does not set any off.
+    @State private var effects: [TapEffect: Int] = [:]
 
     var body: some View {
-        Button { taps += 1; action() } label: {
+        Button {
+            taps += 1
+            if motion == .tap { effects[look.tapEffect, default: 0] += 1 }
+            action()
+        } label: {
             Image(systemName: symbol).font(.system(size: size, weight: .medium))
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(look.playSwap.transition)
                 .animation(.snappy, value: symbol)
-                .symbolEffect(.bounce, value: motion == .bounce ? taps : 0)
+                .symbolEffect(.bounce, value: effects[.bounce])
+                .symbolEffect(.wiggle, value: effects[.wiggle])
+                .symbolEffect(.rotate, value: effects[.rotate])
+                .symbolEffect(.breathe, value: effects[.breathe])
+                .symbolEffect(.pulse, value: effects[.pulse])
                 .symbolEffect(.rotate.clockwise.byLayer, value: motion == .forward ? taps : 0)
                 .symbolEffect(.rotate.counterClockwise.byLayer, value: motion == .back ? taps : 0)
                 .frame(width: 50, height: 44).contentShape(Rectangle())

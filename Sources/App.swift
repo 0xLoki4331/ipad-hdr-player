@@ -281,6 +281,8 @@ struct LibraryView: View {
             .navigationTitle("HDR Player")
             .refreshable { refresh() }
             .toolbar {
+                // Pushed, not another cover: a film opened from the Files app could not cover a cover.
+                NavigationLink { LookPage(player: player) } label: { Label("Look and Animations", systemImage: "wand.and.stars") }
                 Button("Open URL", systemImage: "link") { askingURL = true }
                 Button("Open File", systemImage: "folder") { importing = true }
             }

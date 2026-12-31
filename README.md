@@ -34,6 +34,8 @@ Reinstalling over the top with the same Apple ID keeps your videos; deleting the
   position, font, brightness (separate for HDR and SDR) and delay.
 - **List button:** audio and subtitle tracks, and the format. A Dolby Vision film can be switched to the HDR10
   picture inside it, to compare the two.
+- **Wand button, above the list of films:** the logo, buttons and panels over a still from one of your films, with
+  sliders and every animation to choose from. The player uses what you choose.
 - **Stack button, top right:** the other films in the app's folder, chapters, and screenshots.
 
 If something will not play, `player-log.txt` in the app's folder says why.
