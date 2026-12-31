@@ -16,8 +16,12 @@ struct FormatBadge: View {
             if isShown, format != .sdr {
                 logo(format)
                     .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 6)   // the glass is clear at the bottom
                     .padding(.horizontal, 28).frame(height: 84)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 26))
+                    // Glass takes only a single tint colour, so the fade is a layer on top of it.
+                    .background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom),
+                                in: .rect(cornerRadius: 26))
+                    .glassEffect(.clear, in: .rect(cornerRadius: 26))
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
         }
