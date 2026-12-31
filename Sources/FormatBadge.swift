@@ -24,7 +24,8 @@ struct FormatBadge: View {
         .animation(.easeInOut(duration: 0.4), value: isShown)
         .allowsHitTesting(false)
         .task(id: "\(film) \(engine.hasFirstFrameReadyForDisplay)") {
-            guard engine.hasFirstFrameReadyForDisplay, film != announced else { return }
+            // Also ends a badge whose own countdown a reload has just cancelled.
+            guard engine.hasFirstFrameReadyForDisplay, film != announced else { isShown = false; return }
             // HDR10+ is only recognised a little into the film.
             try? await Task.sleep(for: .seconds(1))
             if Task.isCancelled { return }
