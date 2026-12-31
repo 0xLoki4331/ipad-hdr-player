@@ -1,0 +1,55 @@
+name: HDRPlayer
+options:
+  deploymentTarget:
+    iOS: "17.4"
+packages:
+  Engine:
+    path: Engine
+targets:
+  HDRPlayer:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: Engine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.hdrplayer.ipad
+        TARGETED_DEVICE_FAMILY: "2"
+        SWIFT_VERSION: "5.0"
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: HDR Player
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Makes the app's folder visible in the Files app and to iTunes on Windows.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # "Open URL" is typically a plain-http server on the home network.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Plays videos from servers on your home network.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Video
+            LSItemContentTypes: [public.movie, public.video, org.matroska.mkv]
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.matroska.mkv
+            UTTypeDescription: Matroska Video
+            UTTypeConformsTo: [public.movie]
+            UTTypeTagSpecification:
+              public.filename-extension: [mkv]
+              public.mime-type: [video/x-matroska]
+schemes:
+  HDRPlayer:
+    build:
+      targets:
+        HDRPlayer: all

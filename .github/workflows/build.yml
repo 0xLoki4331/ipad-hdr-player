@@ -1,0 +1,74 @@
+name: Build IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build for iPad, unsigned
+        run: |
+          xcodebuild build -project HDRPlayer.xcodeproj -scheme HDRPlayer -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd -quiet CODE_SIGNING_ALLOWED=NO
+      - name: Check and package
+        run: |
+          app=build/dd/Build/Products/Release-iphoneos/HDRPlayer.app
+          # A framework that is linked but not embedded still builds, then crashes at launch.
+          otool -L "$app/HDRPlayer" | sed -n 's|.*@rpath/\([^ ]*\.framework/[^ ]*\).*|\1|p' | while read -r f; do
+            test -f "$app/Frameworks/$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          ls "$app/Frameworks" | grep AetherLibavcodec
+          lipo -archs "$app/HDRPlayer" | grep arm64
+          mkdir Payload && cp -R "$app" Payload/ && zip -qry HDRPlayer.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HDRPlayer
+          path: HDRPlayer.ipa
+          if-no-files-found: error
+
+  # Proves the app launches, opens an MKV and shows a picture. The simulator has no HDR display,
+  # so Dolby Vision itself can only be checked on the iPad.
+  smoke:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build for simulator
+        run: |
+          xcodebuild build -project HDRPlayer.xcodeproj -scheme HDRPlayer -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd -quiet ARCHS=arm64
+      - name: Play the sample
+        run: |
+          id=$(xcrun simctl list devices available | grep iPad | grep -oE '[0-9A-F-]{36}' | head -1)
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" build/dd/Build/Products/Debug-iphonesimulator/HDRPlayer.app
+          docs="$(xcrun simctl get_app_container "$id" app.hdrplayer.ipad data)/Documents"
+          mkdir -p "$docs" && cp Tests/sample.mkv "$docs/"
+          xcrun simctl launch "$id" app.hdrplayer.ipad -autoplay sample.mkv \
+            -subtitleLanguage eng -subtitleBrightnessSDR 0.5
+          for _ in $(seq 60); do
+            grep -q 'first frame' "$docs/player-log.txt" && grep -q 'state playing' "$docs/player-log.txt" && ok=1 && break
+            sleep 1
+          done
+          sleep 2   # let the picture settle for the screenshot
+          xcrun simctl io "$id" screenshot screenshot.png
+          cp "$docs/player-log.txt" . && grep '\[app\]' player-log.txt
+          test -n "$ok"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke
+          path: |
+            screenshot.png
+            player-log.txt
