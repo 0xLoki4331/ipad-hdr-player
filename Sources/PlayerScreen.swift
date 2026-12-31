@@ -21,7 +21,9 @@ struct PlayerScreen: View {
             AetherPlayerSurface(engine: engine)
             SubtitleLayer(engine: engine, clock: engine.clock, delay: player.subtitleDelay,
                           lifted: controlsVisible && panel != .position, showsSample: isStyling)
-            SystemVolumeView(view: player.levels.volumeView).frame(width: 1, height: 1).opacity(0.02)
+            // Off the screen, because even at 2% its knob shows over a dark film. Not hidden or at zero
+            // opacity: the system would then bring up its own volume bar.
+            SystemVolumeView(view: player.levels.volumeView).frame(width: 1, height: 1).opacity(0.02).offset(x: -3000)
                 .allowsHitTesting(false).accessibilityHidden(true)
             // Dims the picture behind the controls, but not while styling subtitles: their brightness has
             // to be judged against the real picture.
