@@ -28,6 +28,7 @@ Reinstalling over the top with the same Apple ID keeps your videos; deleting the
 
 - Swipe up or down on the **right** for brightness, on the **left** for volume.
 - Tap the **middle** to pause or play. Tap anywhere else for the controls.
+- A film in Dolby Vision, HDR10+, HDR10 or HLG shows which one for a few seconds as it starts.
 - Double-tap the right side to skip ahead, the left side to go back. Keep tapping to skip further.
 - **Switches button:** speed, what happens when a film ends, how far a skip goes, and the subtitles' size,
   position, font, brightness (separate for HDR and SDR) and delay.

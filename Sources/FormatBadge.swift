@@ -1,0 +1,63 @@
+import Engine
+import SwiftUI
+
+/// The logo a TV shows when a film starts. It names what the screen is showing, not what the file
+/// claims, and shows again when that changes, such as after switching Dolby Vision off.
+struct FormatBadge: View {
+    @ObservedObject var player: Player
+    @ObservedObject var engine: AetherEngine
+    @State private var isShown = false
+    @State private var announced = ""
+
+    var body: some View {
+        let format = engine.dynamicRangeState.videoFormat
+        let film = "\(player.url?.absoluteString ?? "") \(format)"
+        ZStack {
+            if isShown, format != .sdr {
+                logo(format)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 28).frame(height: 84)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 26))
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.4), value: isShown)
+        .allowsHitTesting(false)
+        .task(id: "\(film) \(engine.hasFirstFrameReadyForDisplay)") {
+            guard engine.hasFirstFrameReadyForDisplay, film != announced else { return }
+            // HDR10+ is only recognised a little into the film.
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled { return }
+            announced = film
+            isShown = true
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { isShown = false }
+        }
+        .onChange(of: player.url) { isShown = false }
+    }
+
+    @ViewBuilder private func logo(_ format: VideoFormat) -> some View {
+        switch format {
+        case .dolbyVision:
+            HStack(spacing: 14) {
+                HStack(spacing: 3) {
+                    UnevenRoundedRectangle(bottomTrailingRadius: 19, topTrailingRadius: 19).frame(width: 25, height: 38)
+                    UnevenRoundedRectangle(topLeadingRadius: 19, bottomLeadingRadius: 19).frame(width: 25, height: 38)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Dolby").font(.system(size: 30, weight: .bold))
+                    Text("VISION").font(.system(size: 14, weight: .medium)).kerning(6)
+                }
+            }
+            .accessibilityElement(children: .ignore).accessibilityLabel("Dolby Vision")
+        case .hdr10: wordmark("HDR10")
+        case .hdr10Plus: wordmark("HDR10+")
+        case .hlg: wordmark("HLG")
+        case .sdr: EmptyView()
+        }
+    }
+
+    private func wordmark(_ text: String) -> some View {
+        Text(text).font(.system(size: 36, weight: .heavy).width(.expanded))
+    }
+}

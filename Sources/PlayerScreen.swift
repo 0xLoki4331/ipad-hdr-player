@@ -25,9 +25,9 @@ struct PlayerScreen: View {
             // opacity: the system would then bring up its own volume bar.
             SystemVolumeView(view: player.levels.volumeView).frame(width: 1, height: 1).opacity(0.02).offset(x: -3000)
                 .allowsHitTesting(false).accessibilityHidden(true)
-            // Dims the picture behind the controls, but not while styling subtitles: their brightness has
+            // Barely dims the picture behind the controls, but not while styling subtitles: their brightness has
             // to be judged against the real picture.
-            Color.black.opacity(controlsVisible && !isStyling ? 0.35 : 0).allowsHitTesting(false)
+            Color.black.opacity(controlsVisible && !isStyling ? 0.12 : 0).allowsHitTesting(false)
             TouchSurface(player: player, showsSkipBadge: !controlsVisible) { showControls = !controlsVisible; lastTouch = .now }
             if let message = player.failure ?? engineError {
                 ContentUnavailableView("Can't play this", systemImage: "exclamationmark.triangle",
@@ -39,6 +39,8 @@ struct PlayerScreen: View {
             }
             if controlsVisible { controls.transition(.opacity) }
             if let panel { panelLayer(panel).transition(.opacity) }
+            FormatBadge(player: player, engine: engine)
+                .padding(.top, 44).frame(maxHeight: .infinity, alignment: .top)
             LevelBar(levels: player.levels)
                 .padding(.top, 39).padding(.trailing, controlsVisible ? 80 : 20)   // clear of the round button
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)

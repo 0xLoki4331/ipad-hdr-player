@@ -203,7 +203,7 @@ struct TouchSurface: View {
     }
 
     private func isMiddle(_ point: CGPoint, of size: CGSize) -> Bool {
-        abs(point.x / size.width - 0.5) < 0.15 && abs(point.y / size.height - 0.5) < 0.18
+        hypot(point.x - size.width / 2, point.y - size.height / 2) < 75
     }
 
     private func skip(right: Bool) {
