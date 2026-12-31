@@ -93,6 +93,12 @@ final class UITests: XCTestCase {
         XCTAssert(app.buttons["Pause"].waitForNonExistence(timeout: 9), "controls should hide by themselves")
         swipe(x: 0.85, from: 0.6, to: 0.45)
         try shot("8-swipe-while-playing")
+
+        point(0.5, 0.5).tap()
+        XCTAssertFalse(app.buttons["Play"].waitForExistence(timeout: 2), "a middle tap should not bring up the controls")
+        try shot("9-paused-by-middle-tap")
+        point(0.5, 0.2).tap()
+        XCTAssert(app.buttons["Play"].waitForExistence(timeout: 5), "a middle tap should pause")
     }
 
     // MARK: Helpers

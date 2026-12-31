@@ -161,7 +161,7 @@ private struct SkipBadge: View {
     }
 }
 
-/// The picture itself: tap for the controls, double-tap a side to skip, swipe up or down on the
+/// The picture itself: tap the middle to pause, anywhere else for the controls, double-tap a side to skip, swipe up or down on the
 /// right for brightness and on the left for volume.
 struct TouchSurface: View {
     let player: Player
@@ -181,7 +181,9 @@ struct TouchSurface: View {
                     SpatialTapGesture(count: 2).onEnded { skip(right: $0.location.x > geo.size.width / 2) }
                         .exclusively(before: SpatialTapGesture().onEnded { tap in
                             // Tapping on after a double tap keeps skipping.
-                            if skipped == 0 { toggleControls() } else { skip(right: tap.location.x > geo.size.width / 2) }
+                            if skipped != 0 { skip(right: tap.location.x > geo.size.width / 2) }
+                            else if isMiddle(tap.location, of: geo.size) { player.togglePlay() }
+                            else { toggleControls() }
                         }))
                 .simultaneousGesture(swipe(in: geo.size))
                 .accessibilityLabel("Show or hide controls")
@@ -198,6 +200,10 @@ struct TouchSurface: View {
             try? await Task.sleep(for: .seconds(0.9))
             if !Task.isCancelled { skipped = 0 }
         }
+    }
+
+    private func isMiddle(_ point: CGPoint, of size: CGSize) -> Bool {
+        abs(point.x / size.width - 0.5) < 0.15 && abs(point.y / size.height - 0.5) < 0.18
     }
 
     private func skip(right: Bool) {
