@@ -67,7 +67,7 @@ struct TracksPanel: View {
         return Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.black, .white)
-                    .opacity(isOn ? 1 : 0)
+                    .opacity(isOn ? 1 : 0).scaleEffect(isOn ? 1 : 0.4).animation(.bouncy(duration: 0.35), value: isOn)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(spoken == nil ? 1 : 0.6))
                     if !detail.isEmpty { Text(detail).font(.caption2).foregroundStyle(.white.opacity(0.55)) }
@@ -122,6 +122,7 @@ struct SettingsPanel: View {
     @AppStorage(SubtitleStyle.hdrKey) private var hdr = SubtitleStyle.hdrDefault
     @AppStorage(SubtitleStyle.sdrKey) private var sdr = SubtitleStyle.sdrDefault
     @AppStorage(SubtitleStyle.picturesKey) private var dimPictures = true
+    @Namespace private var selection
 
     var body: some View {
         switch page {
@@ -236,7 +237,7 @@ struct SettingsPanel: View {
             Image(systemName: symbol).frame(width: 26).accessibilityHidden(true)
             Text(title).accessibilityHidden(true)
             Slider(value: value, in: range) { Text(title) }.tint(accent)
-            Button { value.wrappedValue = reset } label: {
+            Button { withAnimation(.bouncy) { value.wrappedValue = reset } } label: {
                 Image(systemName: "arrow.counterclockwise").frame(width: 32, height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Reset \(title)")
         }.font(.subheadline.weight(.medium))
@@ -246,7 +247,7 @@ struct SettingsPanel: View {
                          down: @escaping () -> Void, up: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
             round("minus", "\(title) down", down).disabled(!canGoDown)
-            Text(value).monospacedDigit().frame(width: 60)
+            Text(value).monospacedDigit().contentTransition(.numericText()).animation(.snappy, value: value).frame(width: 60)
             round("plus", "\(title) up", up).disabled(!canGoUp)
         }
     }
@@ -262,12 +263,15 @@ struct SettingsPanel: View {
             ForEach([5, 10, 15, 30], id: \.self) { seconds in
                 Button { interval = seconds } label: {
                     Text("\(seconds)").font(.footnote.weight(.medium)).frame(width: 36, height: 36)
-                        .background(interval == seconds ? accent : .clear, in: .circle)
+                        .background {
+                            // One circle that slides to the new choice.
+                            if interval == seconds { Circle().fill(accent).matchedGeometryEffect(id: "interval", in: selection) }
+                        }
                 }
                 .buttonStyle(.plain).accessibilityLabel("\(seconds) seconds")
                 .accessibilityAddTraits(interval == seconds ? .isSelected : [])
             }
-        }.background(.white.opacity(0.12), in: .capsule)
+        }.background(.white.opacity(0.12), in: .capsule).animation(.bouncy(duration: 0.35), value: interval)
     }
 
     private var fonts: some View {
@@ -285,7 +289,7 @@ struct SettingsPanel: View {
                     .buttonStyle(.plain).accessibilityLabel(choice.name)
                     .accessibilityAddTraits(font == choice.id ? .isSelected : [])
                 }
-            }
+            }.animation(.smooth(duration: 0.25), value: font)
         }.scrollIndicators(.hidden)
     }
 }
@@ -317,7 +321,8 @@ struct QueuePanel: View {
                         screenshot = "Screenshot"
                     }
                 } label: {
-                    HStack(spacing: 6) { Text(screenshot); Image(systemName: "camera.viewfinder") }
+                    HStack(spacing: 6) { Text(screenshot); Image(systemName: screenshot == "Saved" ? "checkmark" : "camera.viewfinder").contentTransition(.symbolEffect(.replace)) }
+                        .animation(.snappy, value: screenshot)
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 14).frame(height: 36).background(accent, in: .capsule)
                 }.buttonStyle(.plain).disabled(screenshot != "Screenshot")

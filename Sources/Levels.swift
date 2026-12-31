@@ -117,13 +117,13 @@ struct LevelBar: View {
                 .padding(.horizontal, 10).frame(height: 40)
                 .glassEffect(.regular, in: .capsule)
                 .opacity(0.75)
-                .transition(.opacity)
+                .transition(.scale(scale: 0.8, anchor: .topTrailing).combined(with: .opacity))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(kind == .brightness ? "Brightness" : "Volume")
                 .accessibilityValue(percent)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: levels.flashing)
+        .animation(.bouncy(duration: 0.35), value: levels.flashing)
         .allowsHitTesting(false)
     }
 }
@@ -137,9 +137,9 @@ private struct SkipBadge: View {
     var body: some View {
         VStack(spacing: 7) {
             HStack(spacing: 8) {
-                if skipped < 0 { Image(systemName: "arrow.left") }
-                Text(timecode(abs(skipped)))
-                if skipped > 0 { Image(systemName: "arrow.right") }
+                if skipped < 0 { Image(systemName: "arrow.left").symbolEffect(.bounce, value: skipped) }
+                Text(timecode(abs(skipped))).contentTransition(.numericText(value: abs(skipped)))
+                if skipped > 0 { Image(systemName: "arrow.right").symbolEffect(.bounce, value: skipped) }
                 Spacer(minLength: 0)
             }.font(.system(size: 24, weight: .bold))
             GeometryReader { geo in
@@ -191,11 +191,12 @@ struct TouchSurface: View {
                 .accessibilityAction { toggleControls() }
             if skipped != 0, showsSkipBadge {
                 SkipBadge(skipped: skipped, duration: player.engine.duration, clock: player.engine.clock)
-                    .padding(.leading, 19).padding(.top, 25).allowsHitTesting(false).transition(.opacity)
+                    .padding(.leading, 19).padding(.top, 25).allowsHitTesting(false)
+                    .transition(.scale(scale: 0.8, anchor: .topLeading).combined(with: .opacity))
             }
         }
         .onChange(of: dragging) { if !dragging { drag = nil } }
-        .animation(.easeOut(duration: 0.2), value: skipped)
+        .animation(.bouncy(duration: 0.35), value: skipped)
         .task(id: skipped) {
             try? await Task.sleep(for: .seconds(0.9))
             if !Task.isCancelled { skipped = 0 }

@@ -12,6 +12,7 @@ struct PlayerScreen: View {
     @State private var lastTouch = Date()
     @State private var panel: Panel?
     @AppStorage(skipIntervalKey) private var interval = 10
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isStyling: Bool { [.settings, .position, .appearance].contains(panel) }
 
@@ -37,8 +38,10 @@ struct PlayerScreen: View {
                     // A skip lands well before this, and should not flash a spinner.
                     .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.6)), removal: .identity))
             }
-            if controlsVisible { controls.transition(.opacity) }
-            if let panel { panelLayer(panel).transition(.opacity) }
+            controls.allowsHitTesting(controlsVisible)
+            if let panel {
+                panelLayer(panel).transition(grow(from: panel == .queue ? .topTrailing : .bottomTrailing))
+            }
             FormatBadge(player: player, engine: engine)
                 .padding(.top, 44).frame(maxHeight: .infinity, alignment: .top)
             LevelBar(levels: player.levels)
@@ -46,8 +49,8 @@ struct PlayerScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .foregroundStyle(.white)
-        .animation(.easeInOut(duration: 0.25), value: controlsVisible)
-        .animation(.easeInOut(duration: 0.2), value: panel)
+        .animation(.smooth(duration: 0.35), value: controlsVisible)
+        .animation(.bouncy(duration: 0.4), value: panel)
         .ignoresSafeArea()
         .statusBarHidden(!controlsVisible)
         .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
@@ -87,31 +90,38 @@ struct PlayerScreen: View {
     private var controls: some View {
         GlassEffectContainer(spacing: 0) {
             VStack {
-                HStack {
-                    round { icon("Close", "xmark") { player.close() } }
-                    Spacer()
-                    round { icon("Now playing", "play.square.stack") { panel = .queue } }
+                if controlsVisible {
+                    HStack {
+                        round { icon("Close", "xmark") { player.close() } }
+                        Spacer()
+                        round { icon("Now playing", "play.square.stack") { panel = .queue } }
+                    }
+                    .padding(.horizontal, 20)
+                    .transition(slide(-40))
                 }
-                .padding(.horizontal, 20)
                 Spacer()
-                HStack(spacing: 16) {
-                    pill {
-                        icon("Back \(interval) seconds", "gobackward.\(interval)") { player.skip(-Double(interval)) }
-                        icon(engine.state == .playing ? "Pause" : "Play",
-                             engine.state == .playing ? "pause.fill" : "play.fill", size: 24) { player.togglePlay() }
-                        icon("Forward \(interval) seconds", "goforward.\(interval)") { player.skip(Double(interval)) }
+                if controlsVisible {
+                    HStack(spacing: 16) {
+                        pill {
+                            icon("Back \(interval) seconds", "gobackward.\(interval)", motion: .back) { player.skip(-Double(interval)) }
+                            icon(engine.state == .playing ? "Pause" : "Play",
+                                 engine.state == .playing ? "pause.fill" : "play.fill", size: 24, motion: .replace) { player.togglePlay() }
+                            icon("Forward \(interval) seconds", "goforward.\(interval)", motion: .forward) { player.skip(Double(interval)) }
+                        }
+                        Scrubber(player: player, engine: engine, clock: engine.clock) { lastTouch = .now }
+                            .padding(.horizontal, 28).frame(height: 44)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                        pill {
+                            icon("Settings", "switch.2") { panel = .settings }
+                            icon("Audio and subtitles", "list.bullet") { panel = .tracks }
+                        }
                     }
-                    Scrubber(player: player, engine: engine, clock: engine.clock) { lastTouch = .now }
-                        .padding(.horizontal, 28).frame(height: 44)
-                        .glassEffect(.regular, in: .capsule)
-                    pill {
-                        icon("Settings", "switch.2") { panel = .settings }
-                        icon("Audio and subtitles", "list.bullet") { panel = .tracks }
-                    }
+                    .padding(.horizontal, 65)
+                    .opacity(panel == .position ? 0 : 1)   // the text being moved may sit right there
+                    .transition(slide(40))
                 }
-                .padding(.horizontal, 65)
-                .opacity(panel == .position ? 0 : 1)   // the text being moved may sit right there
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)   // the same size with the rows gone
         }
         .padding(.top, 37).padding(.bottom, 38)
     }
@@ -124,12 +134,19 @@ struct PlayerScreen: View {
         content().frame(width: 45, height: 45).glassEffect(.regular.interactive(), in: .circle)
     }
 
-    private func icon(_ title: String, _ symbol: String, size: Double = 18, action: @escaping () -> Void) -> some View {
-        Button { action(); lastTouch = .now } label: {
-            Image(systemName: symbol).font(.system(size: size, weight: .medium))
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 50, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(title)
+    private func icon(_ title: String, _ symbol: String, size: Double = 18, motion: IconButton.Motion = .bounce,
+                      action: @escaping () -> Void) -> some View {
+        IconButton(title: title, symbol: symbol, size: size, motion: motion) { action(); lastTouch = .now }
+    }
+
+    /// Controls glide in from the edge they sit at.
+    private func slide(_ distance: Double) -> AnyTransition {
+        reduceMotion ? AnyTransition.opacity : AnyTransition.offset(y: distance).combined(with: .opacity)
+    }
+
+    /// Panels grow out of the corner their button is in.
+    private func grow(from corner: UnitPoint) -> AnyTransition {
+        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.8, anchor: corner).combined(with: .opacity)
     }
 
     // MARK: Panels
@@ -150,6 +167,29 @@ struct PlayerScreen: View {
             .glassEffect(.regular, in: .rect(cornerRadius: 36))
             .padding(.horizontal, 10).padding(.top, 37).padding(.bottom, 38)
         }
+    }
+}
+
+/// Moves when tapped: the skip arrows turn their own way, play and pause change into each other, the rest bounce.
+private struct IconButton: View {
+    enum Motion { case bounce, forward, back, replace }
+    let title: String
+    let symbol: String
+    let size: Double
+    let motion: Motion
+    let action: () -> Void
+    @State private var taps = 0
+
+    var body: some View {
+        Button { taps += 1; action() } label: {
+            Image(systemName: symbol).font(.system(size: size, weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .animation(.snappy, value: symbol)
+                .symbolEffect(.bounce, value: motion == .bounce ? taps : 0)
+                .symbolEffect(.rotate.clockwise.byLayer, value: motion == .forward ? taps : 0)
+                .symbolEffect(.rotate.counterClockwise.byLayer, value: motion == .back ? taps : 0)
+                .frame(width: 50, height: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(title)
     }
 }
 
@@ -179,7 +219,7 @@ private struct Scrubber: View {
             Text("-" + timecode(end - time))
         }
         .font(.body.monospacedDigit())
-        .animation(.easeOut(duration: 0.15), value: dragging)
+        .animation(.bouncy(duration: 0.3), value: dragging)
         // Not onEnded: that is never called when the system cancels a drag, which would leave the bar stuck.
         .onChange(of: dragging) {
             guard !dragging, let chosen = target else { return }
