@@ -96,7 +96,7 @@ struct SystemVolumeView: UIViewRepresentable {
 /// The level being changed, small and dim at the top, gone a moment after the finger lifts.
 struct LevelBar: View {
     @ObservedObject var levels: Levels
-    private let width = 110.0
+    private let width = 114.0
 
     var body: some View {
         ZStack {
@@ -104,16 +104,19 @@ struct LevelBar: View {
                 let value = levels.value(kind)
                 let percent = value.formatted(.percent.precision(.fractionLength(0)))
                 HStack(spacing: 10) {
-                    Text(percent).font(.footnote.weight(.medium).monospacedDigit()).frame(width: 40, alignment: .leading)
-                    Capsule().fill(.white.opacity(0.25)).frame(width: width, height: 5)
-                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: width * value, height: 5) }
-                    Image(systemName: kind == .brightness ? "sun.max.fill" : value == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.footnote).frame(width: 20)
+                    Text(percent).font(.subheadline.monospacedDigit()).frame(width: 42, alignment: .leading)
+                    Capsule().fill(.white.opacity(0.15)).frame(width: width, height: 6)
+                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: 10 + (width - 10) * value) }
+                        .overlay(alignment: .leading) { Circle().frame(width: 10, height: 10).offset(x: (width - 10) * value) }
+                    // The speaker's waves light up with the volume.
+                    Image(systemName: kind == .brightness ? "sun.max.fill" : value == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill",
+                          variableValue: value)
+                        .font(.subheadline).frame(width: 24)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 14).frame(height: 36)
-                .glassEffect(.clear, in: .capsule)
-                .opacity(0.6)
+                .padding(.horizontal, 10).frame(height: 40)
+                .glassEffect(.regular, in: .capsule)
+                .opacity(0.75)
                 .transition(.opacity)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(kind == .brightness ? "Brightness" : "Volume")
@@ -138,7 +141,7 @@ private struct SkipBadge: View {
                 Text(timecode(abs(skipped)))
                 if skipped > 0 { Image(systemName: "arrow.right") }
                 Spacer(minLength: 0)
-            }.font(.title2.bold())
+            }.font(.system(size: 24, weight: .bold))
             GeometryReader { geo in
                 Capsule().fill(.white.opacity(0.3)).overlay(alignment: .leading) {
                     Capsule().fill(.white).frame(width: geo.size.width * min(clock.currentTime / max(duration, 1), 1))
@@ -148,11 +151,12 @@ private struct SkipBadge: View {
                 Text(timecode(clock.currentTime))
                 Spacer()
                 Text(timecode(duration)).foregroundStyle(.white.opacity(0.5))
-            }.font(.footnote)
+            }.font(.subheadline)
         }
+        .lineLimit(1).minimumScaleFactor(0.7)   // for films over an hour
         .monospacedDigit().foregroundStyle(.white)
-        .padding(.horizontal, 14).padding(.vertical, 12).frame(width: 132)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .padding(.horizontal, 13).frame(width: 131, height: 80)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .combine)
     }
 }
@@ -185,7 +189,7 @@ struct TouchSurface: View {
                 .accessibilityAction { toggleControls() }
             if skipped != 0, showsSkipBadge {
                 SkipBadge(skipped: skipped, duration: player.engine.duration, clock: player.engine.clock)
-                    .padding(24).allowsHitTesting(false).transition(.opacity)
+                    .padding(.leading, 19).padding(.top, 25).allowsHitTesting(false).transition(.opacity)
             }
         }
         .onChange(of: dragging) { if !dragging { drag = nil } }

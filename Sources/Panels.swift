@@ -28,13 +28,15 @@ struct TracksPanel: View {
                 SectionHeader("Video")
                 video
                 SectionHeader("Audio")
+                row("Off", nil, spoken: "Audio off", isOn: player.isMuted) { player.setMuted(true) }
                 ForEach(engine.audioTracks) { track in
-                    row(name(track), audioDetail(track), isOn: track.id == engine.activeAudioTrackIndex) {
-                        engine.selectAudioTrack(index: track.id)
+                    row(name(track), audioDetail(track), isOn: !player.isMuted && track.id == engine.activeAudioTrackIndex) {
+                        player.setMuted(false)
+                        if track.id != engine.activeAudioTrackIndex { engine.selectAudioTrack(index: track.id) }
                     }
                 }
                 SectionHeader("Subtitles")
-                row("Off", nil, isOn: engine.activeSubtitleTrackIndex == nil) { player.selectSubtitle(nil) }
+                row("Off", nil, spoken: "Subtitles off", isOn: engine.activeSubtitleTrackIndex == nil) { player.selectSubtitle(nil) }
                 ForEach(engine.subtitleTracks) { track in
                     row(name(track), title(track), isOn: track.id == engine.activeSubtitleTrackIndex) { player.selectSubtitle(track) }
                 }
@@ -60,20 +62,20 @@ struct TracksPanel: View {
         }
     }
 
-    private func row(_ title: String, _ detail: [String?]?, isOn: Bool, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, _ detail: [String?]?, spoken: String? = nil, isOn: Bool, action: @escaping () -> Void) -> some View {
         let detail = (detail ?? []).compactMap { $0 }.joined(separator: " · ")
         return Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.black, .white)
                     .opacity(isOn ? 1 : 0)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.subheadline.weight(.medium))
+                    Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(spoken == nil ? 1 : 0.6))
                     if !detail.isEmpty { Text(detail).font(.caption2).foregroundStyle(.white.opacity(0.55)) }
                 }
                 Spacer(minLength: 0)
             }.frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityLabel(detail.isEmpty ? title : "\(title), \(detail)")
+        .buttonStyle(.plain).accessibilityLabel(spoken ?? (detail.isEmpty ? title : "\(title), \(detail)"))
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
@@ -113,6 +115,7 @@ struct SettingsPanel: View {
     @Binding var page: Panel?
     @AppStorage(PlayMode.key) private var mode = PlayMode.once
     @AppStorage(skipIntervalKey) private var interval = 10
+    @AppStorage(Player.spatialAudioKey) private var spatialAudio = true
     @AppStorage(SubtitleStyle.sizeKey) private var size = SubtitleStyle.sizeDefault
     @AppStorage(SubtitleStyle.fontKey) private var font = ""
     @AppStorage(SubtitleStyle.positionKey) private var position = SubtitleStyle.positionDefault
@@ -154,6 +157,12 @@ struct SettingsPanel: View {
                     Picker("Mode", selection: $mode) { ForEach(PlayMode.allCases, id: \.self) { Text($0.rawValue) } }
                         .labelsHidden().tint(.white)
                 }
+                SectionHeader("Audio")
+                row("Spatial Audio", "person.spatialaudio.fill", note: "For multichannel audio") {
+                    Picker("Spatial Audio", selection: $spatialAudio) { Text("Off").tag(false); Text("On").tag(true) }
+                        .labelsHidden().tint(.white)
+                        .onChange(of: spatialAudio) { Player.applySpatialAudio(to: engine.currentAVPlayerItem) }
+                }
                 SectionHeader("Interface")
                 row("Skip Interval", "arrow.clockwise") { intervals }
                 SectionHeader("Subtitles")
@@ -182,10 +191,13 @@ struct SettingsPanel: View {
         Text(text).font(.caption).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func row(_ title: String, _ symbol: String, @ViewBuilder control: () -> some View) -> some View {
+    private func row(_ title: String, _ symbol: String, note: String? = nil, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).frame(width: 26).accessibilityHidden(true)
-            Text(title)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let note { Text(note).font(.caption2).foregroundStyle(.white.opacity(0.55)) }
+            }
             Spacer(minLength: 8)
             control()
         }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
@@ -283,13 +295,14 @@ struct QueuePanel: View {
                         screenshot = "Screenshot"
                     }
                 } label: {
-                    Label(screenshot, systemImage: "camera.viewfinder").font(.footnote.weight(.semibold))
+                    HStack(spacing: 6) { Text(screenshot); Image(systemName: "camera.viewfinder") }
+                        .font(.caption.weight(.semibold))
                         .padding(.horizontal, 14).frame(height: 36).background(accent, in: .capsule)
                 }.buttonStyle(.plain).disabled(screenshot != "Screenshot")
                 Picker("List", selection: $showsChapters) {
                     Text("Playlist").tag(false)
                     Text("Chapters").tag(true)
-                }.pickerStyle(.segmented)
+                }.pickerStyle(.segmented).fixedSize()
             }
             Divider()
             ScrollView {
@@ -339,9 +352,8 @@ private struct QueueRow: View {
                 .clipShape(.rect(cornerRadius: 10))
                 .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(accent, lineWidth: isCurrent ? 3 : 0) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(name.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                Text([name.detail, still.map { timecode($0.duration) }].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption2).foregroundStyle(.white.opacity(0.55))
+                Text([name.title, name.detail].compactMap { $0 }.joined(separator: " ")).font(.subheadline.weight(.medium)).lineLimit(2)
+                Text(still.map { timecode($0.duration) } ?? " ").font(.caption2).foregroundStyle(.white.opacity(0.55))
             }
             Spacer(minLength: 0)
         }

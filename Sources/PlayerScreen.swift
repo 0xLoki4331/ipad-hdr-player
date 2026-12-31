@@ -23,8 +23,8 @@ struct PlayerScreen: View {
                           lifted: controlsVisible && panel != .position, showsSample: isStyling)
             SystemVolumeView(view: player.levels.volumeView).frame(width: 1, height: 1).opacity(0.02)
                 .allowsHitTesting(false).accessibilityHidden(true)
-            // Clear glass needs something dark behind it to stay readable over a bright picture. Not
-            // while styling subtitles: their brightness has to be judged against the real picture.
+            // Dims the picture behind the controls, but not while styling subtitles: their brightness has
+            // to be judged against the real picture.
             Color.black.opacity(controlsVisible && !isStyling ? 0.35 : 0).allowsHitTesting(false)
             TouchSurface(player: player, showsSkipBadge: !controlsVisible) { showControls = !controlsVisible; lastTouch = .now }
             if let message = player.failure ?? engineError {
@@ -32,11 +32,14 @@ struct PlayerScreen: View {
                                        description: Text(message)).allowsHitTesting(false)
             } else if isWaiting {
                 ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
+                    // A skip lands well before this, and should not flash a spinner.
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.6)), removal: .identity))
             }
             if controlsVisible { controls.transition(.opacity) }
             if let panel { panelLayer(panel).transition(.opacity) }
             LevelBar(levels: player.levels)
-                .padding(.top, 38).frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, 39).padding(.trailing, controlsVisible ? 80 : 20)   // clear of the round button
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .foregroundStyle(.white)
         .animation(.easeInOut(duration: 0.25), value: controlsVisible)
@@ -78,25 +81,16 @@ struct PlayerScreen: View {
     // MARK: Controls
 
     private var controls: some View {
-        GlassEffectContainer {
+        GlassEffectContainer(spacing: 0) {
             VStack {
-                HStack(spacing: 12) {
-                    pill { icon("Close", "xmark") { player.close() } }
-                    pill {
-                        icon(player.fillsScreen ? "Fit picture" : "Fill screen",
-                             player.fillsScreen ? "rectangle.compress.vertical" : "rectangle.expand.vertical") {
-                            player.fillsScreen.toggle()
-                        }
-                        if PictureInPictureSession.isSupported {
-                            icon("Picture in Picture", "pip.enter") { player.pictureInPicture.start() }
-                        }
-                    }
+                HStack {
+                    round { icon("Close", "xmark") { player.close() } }
                     Spacer()
-                    pill { icon("Now playing", "play.square.stack") { panel = .queue } }
+                    round { icon("Now playing", "play.square.stack") { panel = .queue } }
                 }
                 .padding(.horizontal, 20)
                 Spacer()
-                HStack(spacing: 14) {
+                HStack(spacing: 16) {
                     pill {
                         icon("Back \(interval) seconds", "gobackward.\(interval)") { player.skip(-Double(interval)) }
                         icon(engine.state == .playing ? "Pause" : "Play",
@@ -104,29 +98,33 @@ struct PlayerScreen: View {
                         icon("Forward \(interval) seconds", "goforward.\(interval)") { player.skip(Double(interval)) }
                     }
                     Scrubber(player: player, engine: engine, clock: engine.clock) { lastTouch = .now }
-                        .padding(.horizontal, 24).frame(height: 46)
-                        .glassEffect(.clear, in: .capsule)
+                        .padding(.horizontal, 28).frame(height: 44)
+                        .glassEffect(.regular, in: .capsule)
                     pill {
                         icon("Settings", "switch.2") { panel = .settings }
                         icon("Audio and subtitles", "list.bullet") { panel = .tracks }
                     }
                 }
-                .padding(.horizontal, 48)
+                .padding(.horizontal, 65)
                 .opacity(panel == .position ? 0 : 1)   // the text being moved may sit right there
             }
         }
-        .padding(.top, 36).padding(.bottom, 36)
+        .padding(.top, 37).padding(.bottom, 38)
     }
 
     private func pill(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 0, content: content).glassEffect(.clear.interactive(), in: .capsule)
+        HStack(spacing: 0, content: content).glassEffect(.regular.interactive(), in: .capsule)
+    }
+
+    private func round(@ViewBuilder _ content: () -> some View) -> some View {
+        content().frame(width: 45, height: 45).glassEffect(.regular.interactive(), in: .circle)
     }
 
     private func icon(_ title: String, _ symbol: String, size: Double = 18, action: @escaping () -> Void) -> some View {
         Button { action(); lastTouch = .now } label: {
             Image(systemName: symbol).font(.system(size: size, weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 50, height: 46).contentShape(Rectangle())
+                .frame(width: 50, height: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(title)
     }
 
@@ -143,10 +141,10 @@ struct PlayerScreen: View {
                 case .settings, .position, .appearance: SettingsPanel(player: player, engine: engine, page: $panel)
                 }
             }
-            .frame(width: 370)
-            .clipShape(.rect(cornerRadius: 34))
-            .glassEffect(.regular, in: .rect(cornerRadius: 34))
-            .padding(.horizontal, 12).padding(.vertical, 36)
+            .frame(width: open == .tracks ? 348 : 369)
+            .clipShape(.rect(cornerRadius: 36))
+            .glassEffect(.regular, in: .rect(cornerRadius: 36))
+            .padding(.horizontal, 10).padding(.top, 37).padding(.bottom, 38)
         }
     }
 }
@@ -176,7 +174,7 @@ private struct Scrubber: View {
             }
             Text("-" + timecode(end - time))
         }
-        .font(.callout.weight(.medium).monospacedDigit())
+        .font(.body.monospacedDigit())
         .animation(.easeOut(duration: 0.15), value: dragging)
         // Not onEnded: that is never called when the system cancels a drag, which would leave the bar stuck.
         .onChange(of: dragging) {

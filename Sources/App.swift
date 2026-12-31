@@ -1,4 +1,5 @@
 import Combine
+import AVFoundation
 import Engine
 import Photos
 import SwiftUI
@@ -47,15 +48,15 @@ enum PlayMode: String, CaseIterable {
 final class Player: ObservableObject {
     let engine: AetherEngine
     let levels = Levels()
-    let pictureInPicture: PictureInPictureSession
     /// The film playing and the ones around it in the app's folder.
     @Published private(set) var playlist: [URL] = []
     /// Kept from film to film, for watching a season at 1.25×.
     @Published private(set) var speed = 1.0
     /// Seconds the subtitles come later than the file says; negative is earlier.
     @Published var subtitleDelay = 0.0
-    /// Crops the picture to fill the screen.
-    @Published var fillsScreen = false { didSet { engine.videoGravity = fillsScreen ? .resizeAspectFill : .resizeAspect } }
+    /// "Off" in the audio list. Lasts until a track is picked or the film is closed.
+    @Published private(set) var isMuted = false
+    static let spatialAudioKey = "spatialAudio"
     @Published private(set) var url: URL?
     @Published private(set) var failure: String?
     @Published private(set) var usesDolbyVision = true
@@ -69,9 +70,7 @@ final class Player: ObservableObject {
         EngineLog.handler = Log.write   // called on any thread; set before the engine, so its FFmpeg version line is kept
         engine = AetherEngine()
         engine.nativeAudioSessionActivationEnabled = true
-        engine.backgroundPlaybackEnabled = false   // leaving the app pauses the film, unless it is in a window
-        pictureInPicture = PictureInPictureSession(engine: engine)
-        pictureInPicture.onRestoreUserInterface = { done in done(true) }   // the player screen is still open
+        engine.backgroundPlaybackEnabled = false   // leaving the app pauses the film
 
         levels.fallbackVolume = { [engine] in engine.volume = $0 }
 
@@ -83,7 +82,8 @@ final class Player: ObservableObject {
         engine.$state.removeDuplicates().filter { $0 == .ended }.receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.filmEnded()
         }.store(in: &subscriptions)
-        pictureInPicture.$isActive.sink { [engine] in engine.backgroundPlaybackEnabled = $0 }.store(in: &subscriptions)
+        // Every load and audio change makes a new item, which starts with the system's own setting.
+        engine.$currentAVPlayerItem.sink { Self.applySpatialAudio(to: $0) }.store(in: &subscriptions)
         engine.$hasFirstFrameReadyForDisplay.removeDuplicates().filter { $0 }.sink { [engine] _ in
             Log.write("[app] first frame: source \(engine.sourceVideoFormat), showing \(engine.videoFormat), route \(engine.videoRoute), DV profile \(engine.sourceDVProfile.map(String.init) ?? "none")")
         }.store(in: &subscriptions)
@@ -104,7 +104,7 @@ final class Player: ObservableObject {
     func close() {
         guard let url else { return }
         savePosition()
-        pictureInPicture.stop()
+        setMuted(false)
         engine.stop()
         if holdsScope { url.stopAccessingSecurityScopedResource() }
         holdsScope = false
@@ -121,6 +121,17 @@ final class Player: ObservableObject {
     func selectSubtitle(_ track: TrackInfo?) {
         if let track { engine.selectSubtitleTrack(index: track.id) } else { engine.clearSubtitle() }
         UserDefaults.standard.set(track?.language, forKey: Self.subtitleLanguageKey)
+    }
+
+    func setMuted(_ muted: Bool) {
+        isMuted = muted
+        engine.volume = muted ? 0 : 1
+    }
+
+    /// Whether surround sound may be spread around you on headphones and the iPad's speakers.
+    static func applySpatialAudio(to item: AVPlayerItem?) {
+        let on = UserDefaults.standard.object(forKey: spatialAudioKey) as? Bool ?? true
+        item?.allowedAudioSpatializationFormats = on ? .multichannel : []
     }
 
     func setSpeed(_ newSpeed: Double) {

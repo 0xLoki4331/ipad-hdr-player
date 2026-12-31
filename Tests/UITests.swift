@@ -78,7 +78,7 @@ final class UITests: XCTestCase {
         XCTAssert(app.buttons["Forward 30 seconds"].waitForExistence(timeout: 5), "skip interval")
 
         app.buttons["Audio and subtitles"].tap()
-        XCTAssert(app.buttons["Off"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Subtitles off"].waitForExistence(timeout: 5))
         try shot("6-tracks")
         point(0.1, 0.4).tap()
 

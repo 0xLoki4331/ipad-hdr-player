@@ -33,6 +33,5 @@ Reinstalling over the top with the same Apple ID keeps your videos; deleting the
 - **List button:** audio and subtitle tracks, and the format. A Dolby Vision film can be switched to the HDR10
   picture inside it, to compare the two.
 - **Stack button, top right:** the other films in the app's folder, chapters, and screenshots.
-- Picture in Picture keeps playing outside the app, without subtitles.
 
 If something will not play, `player-log.txt` in the app's folder says why.
