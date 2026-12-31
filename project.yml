@@ -1,7 +1,7 @@
 name: HDRPlayer
 options:
   deploymentTarget:
-    iOS: "17.4"
+    iOS: "26.0"
 packages:
   Engine:
     path: Engine
@@ -48,8 +48,21 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [mkv]
               public.mime-type: [video/x-matroska]
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/UITests.swift, Sources/Title.swift]
+    dependencies:
+      - target: HDRPlayer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.hdrplayer.ipad.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
 schemes:
   HDRPlayer:
     build:
       targets:
         HDRPlayer: all
+    test:
+      targets: [UITests]

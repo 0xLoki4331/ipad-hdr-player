@@ -1,52 +1,52 @@
 import Engine
 import SwiftUI
 
-/// Subtitle brightness, 1 being the iPad's normal white. HDR and SDR are separate because a white
-/// that is comfortable over SDR glares over a dark HDR scene.
-enum SubtitleBrightness {
-    static let hdrKey = "subtitleBrightnessHDR", sdrKey = "subtitleBrightnessSDR", picturesKey = "dimPictureSubtitles"
-    /// 0.7 on screen is a bit under half the light of full white: about 100 nits where white is 203.
-    static let hdrDefault = 0.7, sdrDefault = 1.0
-}
-
 struct PlayerScreen: View {
+    private enum Panel { case audio, subtitles, style, picture }
+
     @ObservedObject var player: Player
     @ObservedObject var engine: AetherEngine
     @State private var showControls = true
     /// Changes on every interaction, which restarts the auto-hide countdown.
     @State private var lastTouch = Date()
-    @State private var adjustingBrightness = false
+    @State private var panel: Panel?
 
     var body: some View {
         ZStack {
             Color.black
             AetherPlayerSurface(engine: engine)
-            SubtitleLayer(engine: engine, clock: engine.clock)
-            Color.clear.contentShape(Rectangle())
-                .onTapGesture { showControls.toggle(); lastTouch = .now }
-                .accessibilityLabel("Show or hide controls")
-                .accessibilityAddTraits(.isButton)
+            SubtitleLayer(engine: engine, clock: engine.clock,
+                          lifted: controlsVisible && panel != .style, showsSample: panel == .style)
+            SystemVolumeView(view: player.levels.volumeView).frame(width: 1, height: 1).opacity(0.02)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            TouchSurface(player: player) { showControls.toggle(); lastTouch = .now }
             if let message = player.failure ?? engineError {
                 ContentUnavailableView("Can't play this", systemImage: "exclamationmark.triangle",
                                        description: Text(message)).allowsHitTesting(false)
-            } else if isWaiting {
-                ProgressView().controlSize(.large).allowsHitTesting(false)
             }
-            // Faded, not removed: removing it would dismiss an open track menu.
-            controls.opacity(controlsVisible ? 1 : 0)
-                .allowsHitTesting(controlsVisible).accessibilityHidden(!controlsVisible)
+            if controlsVisible {
+                controls.transition(.opacity)
+            } else if isWaiting {
+                ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
+            }
+            LevelBars(levels: player.levels, showBoth: controlsVisible) { lastTouch = .now }
+                .padding(.top, 32).frame(maxHeight: .infinity, alignment: .top)
         }
+        .foregroundStyle(.white)
+        .animation(.easeInOut(duration: 0.25), value: controlsVisible)
         .ignoresSafeArea()
-        .statusBarHidden(!controlsVisible)
+        .statusBarHidden()
         .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
+        .defersSystemGestures(on: .vertical)   // so a brightness swipe does not pull down Control Center
         .task(id: lastTouch) {
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled { showControls = false }
         }
+        .onChange(of: panel == nil) { showControls = true; lastTouch = .now }
     }
 
     /// Always visible unless a film is actually running, so Close can never be out of reach.
-    private var controlsVisible: Bool { showControls || engine.state != .playing }
+    private var controlsVisible: Bool { showControls || panel != nil || engine.state != .playing }
 
     private var engineError: String? {
         if case .error(let message) = engine.state { return message }
@@ -60,45 +60,120 @@ struct PlayerScreen: View {
         }
     }
 
+    // MARK: Controls
+
     private var controls: some View {
-        VStack {
-            HStack(spacing: 20) {
-                Button("Close", systemImage: "xmark") { player.close() }
-                Text(player.url?.lastPathComponent ?? "").font(.headline).lineLimit(1)
-                Spacer()
-                Text(badge).font(.caption.monospaced())
-                trackMenus
+        ZStack {
+            // Clear glass needs something dark behind it to stay readable over a bright picture.
+            LinearGradient(stops: [.init(color: .black.opacity(0.5), location: 0), .init(color: .black.opacity(0.2), location: 0.25),
+                                   .init(color: .black.opacity(0.2), location: 0.6), .init(color: .black.opacity(0.7), location: 1)],
+                           startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
+            HStack(spacing: 72) {
+                transport("Back 10 seconds", "gobackward.10", size: 34) { player.skip(-10) }
+                if isWaiting {
+                    ProgressView().controlSize(.large).tint(.white).frame(width: 80, height: 80)
+                } else {
+                    transport(engine.state == .playing ? "Pause" : "Play",
+                              engine.state == .playing ? "pause.fill" : "play.fill", size: 54) { player.togglePlay() }
+                }
+                transport("Forward 10 seconds", "goforward.10", size: 34) { player.skip(10) }
             }
-            .padding().background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-            Spacer()
-            VStack {
-                HStack(spacing: 48) {
-                    Button("Back 10 seconds", systemImage: "gobackward.10") { player.skip(-10); lastTouch = .now }
-                    Button(engine.state == .playing ? "Pause" : "Play",
-                           systemImage: engine.state == .playing ? "pause.fill" : "play.fill") {
-                        player.togglePlay(); lastTouch = .now
-                    }.font(.largeTitle)
-                    Button("Forward 10 seconds", systemImage: "goforward.10") { player.skip(10); lastTouch = .now }
-                }.font(.title)
-                Scrubber(engine: engine, clock: engine.clock) { lastTouch = .now }
+            GlassEffectContainer {
+                VStack(spacing: 10) {
+                    HStack {
+                        icon("Close", "xmark") { player.close() }.glassEffect(.clear.interactive(), in: .circle)
+                        Spacer()
+                    }
+                    Spacer()
+                    HStack(alignment: .bottom) {
+                        titles
+                        Spacer()
+                        panelButtons
+                    }
+                    Scrubber(player: player, engine: engine, clock: engine.clock) { lastTouch = .now }
+                }
             }
-            .padding().background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 36).padding(.vertical, 24)
         }
-        .labelStyle(.iconOnly)
-        .tint(.white)
-        .padding(32)
     }
 
-    /// What the file is, what the screen is getting, and which decoder path it took.
-    private var badge: String {
-        guard engine.videoRoute != .none else { return "" }
+    private var titles: some View {
+        let name = player.url.map { displayTitle($0.lastPathComponent) }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(name?.title ?? "").font(.title2.bold()).lineLimit(1)
+            Text([name?.detail, badge].compactMap { $0 }.joined(separator: "  ·  "))
+                .font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+        }.shadow(color: .black.opacity(0.5), radius: 6)
+    }
+
+    private var panelButtons: some View {
+        HStack(spacing: 0) {
+            // Profile 5 has no ordinary HDR picture underneath to compare with.
+            if let profile = engine.sourceDVProfile, profile != 5 {
+                panelButton("Picture", "circle.lefthalf.filled", .picture) { picturePanel }
+            }
+            panelButton("Audio", "waveform", .audio) {
+                TrackList(title: "Audio", tracks: engine.audioTracks, selected: engine.activeAudioTrackIndex, canTurnOff: false) {
+                    if let track = $0 { engine.selectAudioTrack(index: track.id) }
+                    panel = nil
+                }
+            }
+            panelButton("Subtitles", "captions.bubble", .subtitles) {
+                TrackList(title: "Subtitles", tracks: engine.subtitleTracks, selected: engine.activeSubtitleTrackIndex, canTurnOff: true) {
+                    player.selectSubtitle($0)
+                    panel = nil
+                }
+            }
+            panelButton("Subtitle style", "textformat.size", .style) { SubtitleStylePanel() }
+        }
+        .padding(.horizontal, 6)
+        .glassEffect(.clear.interactive(), in: .capsule)
+    }
+
+    private var picturePanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Picture").font(.headline)
+            Picker("Picture", selection: Binding(get: { player.usesDolbyVision }, set: { player.setDolbyVision($0) })) {
+                Text("Dolby Vision").tag(true)
+                Text("HDR10").tag(false)
+            }.pickerStyle(.segmented)
+            Text("HDR10 shows the same film without its Dolby Vision data, to compare the two. The next film starts in Dolby Vision again.")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }.padding(24).frame(width: 340)
+    }
+
+    private func transport(_ title: String, _ symbol: String, size: Double, action: @escaping () -> Void) -> some View {
+        Button { action(); lastTouch = .now } label: {
+            Image(systemName: symbol).font(.system(size: size, weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 80, height: 80).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).shadow(color: .black.opacity(0.4), radius: 8).accessibilityLabel(title)
+    }
+
+    private func icon(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
+                .frame(width: 48, height: 48).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(title)
+    }
+
+    private func panelButton(_ title: String, _ symbol: String, _ which: Panel,
+                             @ViewBuilder content: @escaping () -> some View) -> some View {
+        icon(title, symbol) { panel = which }
+            .popover(isPresented: Binding(get: { panel == which }, set: { if !$0, panel == which { panel = nil } }),
+                     content: content)
+    }
+
+    /// What the file is and, when it differs, what the screen is getting.
+    private var badge: String? {
+        guard engine.videoRoute != .none else { return nil }
         var source = name(engine.sourceVideoFormat)
         let shown = name(engine.videoFormat)
         let matches = source == shown
         if let profile = engine.sourceDVProfile { source += " P\(profile)" }
-        let range = matches ? source : "\(source) → \(shown)"
-        return "\(range) · \(engine.sourceVideoWidth)×\(engine.sourceVideoHeight) · "
-            + (engine.videoRoute == .software ? "software" : "hardware")
+        return [matches ? source : "\(source) → \(shown)", "\(engine.sourceVideoWidth)×\(engine.sourceVideoHeight)",
+                engine.videoRoute == .software ? "software" : nil].compactMap { $0 }.joined(separator: "  ·  ")
     }
 
     private func name(_ format: VideoFormat) -> String {
@@ -110,80 +185,91 @@ struct PlayerScreen: View {
         case .hlg: return "HLG"
         }
     }
-
-    @ViewBuilder private var trackMenus: some View {
-        Menu("Audio", systemImage: "waveform") {
-            ForEach(engine.audioTracks) { track in
-                Button { engine.selectAudioTrack(index: track.id) } label: {
-                    row(track, selected: track.id == engine.activeAudioTrackIndex)
-                }
-            }
-        }
-        Menu("Subtitles", systemImage: "captions.bubble") {
-            Button("Brightness…", systemImage: "sun.max") { adjustingBrightness = true }
-            Button("Off") { player.selectSubtitle(nil) }
-            ForEach(engine.subtitleTracks) { track in
-                Button { player.selectSubtitle(track) } label: {
-                    row(track, selected: track.id == engine.activeSubtitleTrackIndex)
-                }
-            }
-        }
-        .popover(isPresented: $adjustingBrightness) { SubtitleBrightnessPanel() }
-    }
-
-    @ViewBuilder private func row(_ track: TrackInfo, selected: Bool) -> some View {
-        let title = [track.language?.uppercased(), track.name].compactMap { $0 }.joined(separator: " · ")
-        if selected { Label(title, systemImage: "checkmark").labelStyle(.titleAndIcon) } else { Text(title) }
-    }
 }
 
-private struct SubtitleBrightnessPanel: View {
-    @AppStorage(SubtitleBrightness.hdrKey) private var hdr = SubtitleBrightness.hdrDefault
-    @AppStorage(SubtitleBrightness.sdrKey) private var sdr = SubtitleBrightness.sdrDefault
-    @AppStorage(SubtitleBrightness.picturesKey) private var dimPictures = true
+private struct TrackList: View {
+    let title: String
+    let tracks: [TrackInfo]
+    let selected: Int?
+    let canTurnOff: Bool
+    let pick: (TrackInfo?) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Subtitle brightness").font(.headline)
-            slider("HDR and Dolby Vision", value: $hdr)
-            slider("SDR", value: $sdr)
-            Toggle("Also dim Blu-ray picture subtitles", isOn: $dimPictures)
-            Button("Reset") {
-                hdr = SubtitleBrightness.hdrDefault; sdr = SubtitleBrightness.sdrDefault; dimPictures = true
+        List {
+            Section(title) {
+                if canTurnOff { row("Off", nil, isSelected: selected == nil) { pick(nil) } }
+                ForEach(tracks) { track in
+                    let language = track.language.flatMap { Locale.current.localizedString(forLanguageCode: $0) }
+                    let format = track.channels > 0 ? "\(track.codec.uppercased()) \(track.channels) ch" : nil
+                    let detail = [language == nil || track.name == language ? nil : track.name, format]
+                    row(language ?? track.name, detail.compactMap { $0 }.joined(separator: " · "),
+                        isSelected: track.id == selected) { pick(track) }
+                }
             }
         }
-        .labelStyle(.titleAndIcon).padding(24).frame(width: 380)
+        .scrollContentBackground(.hidden)
+        .frame(width: 340, height: min(Double(tracks.count) * 60 + 150, 520))
     }
 
-    private func slider(_ title: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading) {
-            LabeledContent(title, value: value.wrappedValue, format: .percent.precision(.fractionLength(0)))
-            Slider(value: value, in: 0.1...1, step: 0.05).accessibilityLabel(title)
+    private func row(_ title: String, _ detail: String?, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    if let detail, !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                if isSelected { Image(systemName: "checkmark").fontWeight(.semibold) }
+            }.contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.white.opacity(isSelected ? 0.15 : 0.05))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-/// Separate view so the 10 Hz clock redraws only this, not the whole player.
+/// Separate view so the 10 Hz clock redraws only this, not the whole player. No glass here: it
+/// makes a thin line harder to read, and Apple's own player leaves it off too.
 private struct Scrubber: View {
+    let player: Player
     @ObservedObject var engine: AetherEngine
     @ObservedObject var clock: PlaybackClock
     let touched: () -> Void
-    @State private var dragging: Double?
+    @State private var target: Double?
+    @GestureState private var dragging = false
 
     var body: some View {
-        HStack {
-            Text(timecode(dragging ?? clock.currentTime))
-            Slider(value: Binding(get: { min(dragging ?? clock.currentTime, end) }, set: { dragging = $0; touched() }),
-                   in: 0...end) { editing in
-                guard !editing, let target = dragging else { return }
-                Task {
-                    await engine.seek(to: target)
-                    dragging = nil   // after the seek, so the knob does not jump back meanwhile
-                }
+        let time = min(target ?? clock.currentTime, end)
+        VStack(spacing: 2) {
+            GeometryReader { geo in
+                Capsule().fill(.white.opacity(0.3))
+                    .overlay(alignment: .leading) { Rectangle().fill(.white).frame(width: geo.size.width * time / end) }
+                    .clipShape(Capsule())
+                    .frame(height: dragging ? 12 : 6)
+                    .frame(maxHeight: .infinity).contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .updating($dragging) { _, state, _ in state = true }
+                        .onChanged { target = min(max($0.location.x / geo.size.width, 0), 1) * end; touched() })
+            }.frame(height: 32)
+            HStack {
+                Text(timecode(time))
+                Spacer()
+                Text("-" + timecode(end - time))
+            }.font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(.white.opacity(0.75))
+        }
+        .animation(.easeOut(duration: 0.15), value: dragging)
+        // Not onEnded: that is never called when the system cancels a drag, which would leave the bar stuck.
+        .onChange(of: dragging) {
+            guard !dragging, let chosen = target else { return }
+            Task {
+                await player.seek(to: chosen)
+                if target == chosen { target = nil }   // after the seek, so the bar does not jump back meanwhile
             }
-            .accessibilityLabel("Position")
-            Text(timecode(engine.duration))
-        }.font(.callout.monospacedDigit())
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Position")
+        .accessibilityValue(timecode(time))
+        .accessibilityAdjustableAction { player.skip($0 == .increment ? 10 : -10) }
     }
 
     private var end: Double { max(engine.duration, 1) }
@@ -191,78 +277,5 @@ private struct Scrubber: View {
     private func timecode(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "--:--" }
         return Duration.seconds(seconds).formatted(.time(pattern: .hourMinuteSecond))
-    }
-}
-
-private struct SubtitleLayer: View {
-    @ObservedObject var engine: AetherEngine
-    @ObservedObject var clock: PlaybackClock
-    @AppStorage(SubtitleBrightness.hdrKey) private var hdr = SubtitleBrightness.hdrDefault
-    @AppStorage(SubtitleBrightness.sdrKey) private var sdr = SubtitleBrightness.sdrDefault
-    @AppStorage(SubtitleBrightness.picturesKey) private var dimPictures = true
-
-    var body: some View {
-        // What the screen is showing now, not what the file claims to be.
-        let level = Color(white: engine.dynamicRangeState.videoFormat == .sdr ? sdr : hdr)
-        // Cues are stamped in source time, which can differ from currentTime.
-        let now = clock.sourceTime
-        let cues = engine.subtitleCues.filter { $0.startTime <= now && now < $0.endTime }
-        GeometryReader { geo in
-            ForEach(cues) { cue in
-                if case .image(let image) = cue.body {
-                    let frame = rect(for: image, in: geo.size)
-                    Image(decorative: image.cgImage, scale: 1).resizable()
-                        .colorMultiply(dimPictures ? level : .white)
-                        .frame(width: frame.width, height: frame.height)
-                        .position(x: frame.midX, y: frame.midY)
-                }
-            }
-            VStack(spacing: 4) {
-                ForEach(cues) { cue in
-                    if let text = text(of: cue) {
-                        text.font(.system(size: max(20, geo.size.height * 0.045), weight: .semibold))
-                            .foregroundStyle(.white)
-                            .shadow(color: .black, radius: 2).shadow(color: .black, radius: 2)
-                            .multilineTextAlignment(.center)
-                    }
-                }
-            }
-            .colorMultiply(level)
-            // ponytail: all text sits bottom-centre; ASS fonts and \pos are ignored. Render with
-            // libass (swift-ass-renderer) if styled anime subtitles matter.
-            .padding(.horizontal, 60).padding(.bottom, geo.size.height * 0.06)
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
-        }
-        .allowsHitTesting(false)
-    }
-
-    private func text(of cue: SubtitleCue) -> Text? {
-        switch cue.body {
-        case .text(let string): return Text(string)
-        case .richText(let runs):
-            return Text(runs.reduce(into: AttributedString()) { result, run in
-                var part = AttributedString(run.text)
-                if run.isItalic { part.inlinePresentationIntent = .emphasized }
-                if let c = run.color {
-                    part.foregroundColor = Color(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255)
-                }
-                result += part
-            })
-        case .image: return nil
-        }
-    }
-
-    /// Blu-ray/DVD picture subtitles are placed on their own canvas (often 16:9 even when the film
-    /// was cropped wider), centred on the picture and scaled to cover it.
-    private func rect(for image: SubtitleImage, in size: CGSize) -> CGRect {
-        let video = CGSize(width: Double(engine.sourceVideoWidth), height: Double(engine.sourceVideoHeight))
-        guard video.width > 0, video.height > 0 else { return .zero }
-        let canvas = image.canvasSize.width > 0 && image.canvasSize.height > 0 ? image.canvasSize : video
-        let fit = min(size.width / video.width, size.height / video.height)
-        let scale = max(video.width * fit / canvas.width, video.height * fit / canvas.height)
-        let w = canvas.width * scale, h = canvas.height * scale
-        return CGRect(x: (size.width - w) / 2 + image.position.minX * w,
-                      y: (size.height - h) / 2 + image.position.minY * h,
-                      width: image.position.width * w, height: image.position.height * h)
     }
 }

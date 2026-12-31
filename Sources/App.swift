@@ -39,8 +39,12 @@ enum Log {
 @MainActor
 final class Player: ObservableObject {
     let engine: AetherEngine
+    let levels = Levels()
     @Published private(set) var url: URL?
     @Published private(set) var failure: String?
+    @Published private(set) var usesDolbyVision = true
+    /// Where the seek in progress is going, so quick repeated skips add up.
+    private var seekTarget: Double?
     private var holdsScope = false
     private var wasBackgrounded = false
     private var subscriptions = Set<AnyCancellable>()
@@ -50,6 +54,8 @@ final class Player: ObservableObject {
         engine = AetherEngine()
         engine.nativeAudioSessionActivationEnabled = true
         engine.backgroundPlaybackEnabled = false   // leaving the app pauses the film
+
+        levels.fallbackVolume = { [engine] in engine.volume = $0 }
 
         engine.$state.removeDuplicates().sink { state in
             Log.write("[app] state \(state)")
@@ -92,8 +98,30 @@ final class Player: ObservableObject {
 
     func skip(_ seconds: Double) {
         guard engine.duration > 0 else { return }
-        let target = min(max(engine.clock.currentTime + seconds, 0), engine.duration)
-        Task { await engine.seek(to: target) }
+        let target = min(max((seekTarget ?? engine.clock.currentTime) + seconds, 0), engine.duration)
+        seekTarget = target
+        Task { await seek(to: target) }
+    }
+
+    func seek(to target: Double) async {
+        seekTarget = target
+        await engine.seek(to: target)
+        if seekTarget == target { seekTarget = nil }
+    }
+
+    /// Off plays the ordinary HDR10 picture inside the same file, for comparing the two.
+    func setDolbyVision(_ on: Bool) {
+        guard on != usesDolbyVision else { return }
+        usesDolbyVision = on
+        Task {
+            do {
+                try await engine.reloadAtCurrentPosition { $0.dolbyVisionHandling = on ? .automatic : .baseLayerOnly }
+                Log.write("[app] Dolby Vision \(on ? "on" : "off"), showing \(engine.videoFormat)")
+            } catch is CancellationError {} catch {
+                Log.write("[app] could not switch Dolby Vision: \(error)")
+                usesDolbyVision = !on
+            }
+        }
     }
 
     func scenePhaseChanged(_ phase: ScenePhase) {
@@ -116,6 +144,8 @@ final class Player: ObservableObject {
     private func load(from start: Double?) {
         guard let target = url else { return }
         failure = nil
+        seekTarget = nil
+        usesDolbyVision = true
         Task {
             do {
                 var options = LoadOptions()
@@ -157,7 +187,13 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             List(files, id: \.self) { file in
-                Button { player.open(file) } label: { Label(file.lastPathComponent, systemImage: "film") }
+                let name = displayTitle(file.lastPathComponent)
+                Button { player.open(file) } label: {
+                    Label {
+                        Text(name.title)
+                        if let detail = name.detail { Text(detail) }
+                    } icon: { Image(systemName: "film") }
+                }
             }
             .overlay {
                 if files.isEmpty {
@@ -193,9 +229,9 @@ struct LibraryView: View {
             if phase == .active { refresh() }
         }
         .onAppear {
-            // Used by the CI smoke test: `simctl launch … -autoplay sample.mkv`
-            if let name = UserDefaults.standard.string(forKey: "autoplay") {
-                player.open(.documentsDirectory.appending(path: name))
+            // Used by Tests/UITests.swift; a simulator app can read the Mac's files.
+            if let path = UserDefaults.standard.string(forKey: "autoplay") {
+                player.open(URL(filePath: path))
             }
         }
     }

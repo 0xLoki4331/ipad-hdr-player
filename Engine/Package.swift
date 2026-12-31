@@ -5,7 +5,7 @@ import PackageDescription
 // DolbyVisionFelCurves keeps most of the enhancement layer of Profile 7 FEL (4K Blu-ray) files.
 let package = Package(
     name: "Engine",
-    platforms: [.iOS("17.4")],
+    platforms: [.iOS("26.0")],
     products: [.library(name: "Engine", targets: ["Engine"])],
     dependencies: [
         .package(url: "https://github.com/superuser404notfound/AetherEngine", exact: "8.0.0",

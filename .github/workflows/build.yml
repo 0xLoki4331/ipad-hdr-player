@@ -36,39 +36,25 @@ jobs:
           path: HDRPlayer.ipa
           if-no-files-found: error
 
-  # Proves the app launches, opens an MKV and shows a picture. The simulator has no HDR display,
+  # Proves the app launches, plays an MKV and answers to touches. The simulator has no HDR display,
   # so Dolby Vision itself can only be checked on the iPad.
   smoke:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen && xcodegen generate
-      - name: Build for simulator
+      - name: Use the player on a simulated iPad
         run: |
-          xcodebuild build -project HDRPlayer.xcodeproj -scheme HDRPlayer -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd -quiet ARCHS=arm64
-      - name: Play the sample
-        run: |
-          id=$(xcrun simctl list devices available | grep iPad | grep -oE '[0-9A-F-]{36}' | head -1)
-          xcrun simctl bootstatus "$id" -b
-          xcrun simctl install "$id" build/dd/Build/Products/Debug-iphonesimulator/HDRPlayer.app
-          docs="$(xcrun simctl get_app_container "$id" app.hdrplayer.ipad data)/Documents"
-          mkdir -p "$docs" && cp Tests/sample.mkv "$docs/"
-          xcrun simctl launch "$id" app.hdrplayer.ipad -autoplay sample.mkv \
-            -subtitleLanguage eng -subtitleBrightnessSDR 0.5
-          for _ in $(seq 60); do
-            grep -q 'first frame' "$docs/player-log.txt" && grep -q 'state playing' "$docs/player-log.txt" && ok=1 && break
-            sleep 1
-          done
-          sleep 2   # let the picture settle for the screenshot
-          xcrun simctl io "$id" screenshot screenshot.png
-          cp "$docs/player-log.txt" . && grep '\[app\]' player-log.txt
-          test -n "$ok"
+          devices="$(xcrun simctl list devices available)"
+          id=$( (echo "$devices" | grep 'iPad Pro 11'; echo "$devices" | grep iPad) | grep -oE '[0-9A-F-]{36}' | head -1)
+          xcodebuild test -project HDRPlayer.xcodeproj -scheme HDRPlayer -destination "id=$id" \
+            -derivedDataPath build/dd -parallel-testing-enabled NO -quiet ARCHS=arm64 && result=0 || result=$?
+          cp "$(xcrun simctl get_app_container "$id" app.hdrplayer.ipad data)/Documents/player-log.txt" build/shots/ || true
+          grep '\[app\]' build/shots/player-log.txt || true
+          exit $result
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smoke
-          path: |
-            screenshot.png
-            player-log.txt
+          path: build/shots
