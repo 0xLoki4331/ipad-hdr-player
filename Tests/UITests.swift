@@ -55,22 +55,18 @@ final class UITests: XCTestCase {
 
         // Settings: each change has to show on the real subtitle.
         app.buttons["Settings"].tap()
-        XCTAssert(app.buttons["Appearance"].waitForExistence(timeout: 5))
-        try shot("3-settings")
+        XCTAssert(app.buttons["Speed up"].waitForExistence(timeout: 5))
+        try shot("3-playback")
         app.buttons["Speed up"].tap()
         XCTAssert(app.staticTexts["1.25 ×"].waitForExistence(timeout: 3))
         app.buttons["30 seconds"].tap()
+        app.buttons["Subtitles"].tap()
+        XCTAssert(app.buttons["Rounded"].waitForExistence(timeout: 5))
         let before = app.staticTexts["Subtitle works"].frame
         app.sliders["Size"].adjust(toNormalizedSliderPosition: 0.6)
-        app.buttons["Appearance"].tap()
-        XCTAssert(app.buttons["Rounded"].waitForExistence(timeout: 5))
         app.buttons["Rounded"].tap()
-        try shot("4-appearance")
-        app.buttons["Back to settings"].tap()
-        app.buttons["Position"].tap()
-        XCTAssert(app.sliders["Position"].waitForExistence(timeout: 5))
         app.sliders["Position"].adjust(toNormalizedSliderPosition: 0.6)
-        try shot("5-position")
+        try shot("4-subtitles")
         let after = app.staticTexts["Subtitle works"].frame
         XCTAssertGreaterThan(after.height, before.height, "size slider")
         XCTAssertLessThan(after.midY, before.midY, "position slider")

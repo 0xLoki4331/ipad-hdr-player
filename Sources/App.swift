@@ -3,7 +3,6 @@ import AVFoundation
 import Engine
 import Photos
 import SwiftUI
-import UniformTypeIdentifiers
 
 @main
 struct HDRPlayerApp: App {
@@ -42,6 +41,14 @@ enum Log {
 enum PlayMode: String, CaseIterable {
     case once = "Play Once", playlist = "Playlist", repeatOne = "Repeat"
     static let key = "playMode"
+
+    var label: String {
+        switch self {
+        case .once: return "Stop"
+        case .playlist: return "Play next"
+        case .repeatOne: return "Repeat"
+        }
+    }
 }
 
 @MainActor
@@ -97,7 +104,7 @@ final class Player: ObservableObject {
         subtitleDelay = 0
         let library = Self.libraryFiles()
         playlist = library.contains(newURL) ? library : [newURL]
-        let saved = UserDefaults.standard.double(forKey: Self.positionKey(newURL))
+        let saved = UserDefaults.standard.double(forKey: Library.positionKey(newURL))
         load(from: saved > 0 ? saved : nil)
     }
 
@@ -241,77 +248,13 @@ final class Player: ObservableObject {
 
     private func savePosition() {
         let time = engine.clock.currentTime
-        // time is still 0 while loading; saving then would wipe the stored position
-        guard let url, engine.duration > 0, time > 1 else { return }
+        guard let url, engine.duration > 0 else { return }
         let finished = engine.state == .ended || time > engine.duration * 0.95
-        UserDefaults.standard.set(finished ? 0 : time, forKey: Self.positionKey(url))
+        // Time is still 0 while loading, and a brief look should not undo what is stored.
+        guard finished || time > 60 else { return }
+        UserDefaults.standard.set(finished ? 0 : time, forKey: Library.positionKey(url))
+        UserDefaults.standard.set(Date.now, forKey: Library.playedKey(url))
     }
 
     private static let subtitleLanguageKey = "subtitleLanguage"
-
-    // ponytail: keyed by file name, so two different files with the same name share a position.
-    private static func positionKey(_ url: URL) -> String { "position:" + url.lastPathComponent }
-}
-
-struct LibraryView: View {
-    @ObservedObject var player: Player
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var files: [URL] = []
-    @State private var importing = false
-    @State private var askingURL = false
-    @State private var urlText = ""
-
-    var body: some View {
-        NavigationStack {
-            List(files, id: \.self) { file in
-                let name = displayTitle(file.lastPathComponent)
-                Button { player.open(file) } label: {
-                    Label {
-                        Text(name.title)
-                        if let detail = name.detail { Text(detail) }
-                    } icon: { Image(systemName: "film") }
-                }
-            }
-            .overlay {
-                if files.isEmpty {
-                    ContentUnavailableView("No videos yet", systemImage: "film.stack", description: Text(
-                        "Copy videos into On My iPad › HDR Player in the Files app, or tap Open File."))
-                }
-            }
-            .navigationTitle("HDR Player")
-            .refreshable { refresh() }
-            .toolbar {
-                Button("Open URL", systemImage: "link") { askingURL = true }
-                Button("Open File", systemImage: "folder") { importing = true }
-            }
-        }
-        // .item rather than .movie: iPadOS greys out containers it does not recognise.
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
-            if case .success(let url) = result { player.open(url) }
-        }
-        .alert("Open URL", isPresented: $askingURL) {
-            TextField("http://192.168.1.10:8000/movie.mkv", text: $urlText)
-                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("Play") {
-                if let url = URL(string: urlText.trimmingCharacters(in: .whitespaces)),
-                   ["http", "https"].contains(url.scheme?.lowercased()) { player.open(url) }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .fullScreenCover(isPresented: Binding(get: { player.url != nil }, set: { if !$0 { player.close() } })) {
-            PlayerScreen(player: player, engine: player.engine)
-        }
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            player.scenePhaseChanged(phase)
-            if phase == .active { refresh() }
-        }
-        .onAppear {
-            // Used by Tests/UITests.swift; a simulator app can read the Mac's files.
-            if let path = UserDefaults.standard.string(forKey: "autoplay") {
-                player.open(URL(filePath: path))
-            }
-        }
-    }
-
-    private func refresh() { files = Player.libraryFiles() }
 }

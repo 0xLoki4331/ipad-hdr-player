@@ -1,7 +1,7 @@
 import Engine
 import SwiftUI
 
-private let accent = Color(red: 0.35, green: 0.72, blue: 1)
+let accent = Color(red: 0.35, green: 0.72, blue: 1)
 
 /// "Audio ————————"
 private struct SectionHeader: View {
@@ -125,29 +125,17 @@ struct SettingsPanel: View {
     @Namespace private var selection
 
     var body: some View {
-        switch page {
-        case .position:
-            subpage("Position") {
-                slider("Position", "arrow.up.and.down", $position, in: 0...1, reset: SubtitleStyle.positionDefault)
-                note("Left is the bottom of the screen, right is the top.")
-            }
-        case .appearance:
-            subpage("Appearance") {
-                if hasPictureSubtitles {
-                    row("Dim these subtitles", "photo") { Toggle("Dim these subtitles", isOn: $dimPictures).labelsHidden().tint(accent) }
-                } else { fonts }
-                if !hasPictureSubtitles || dimPictures {
-                    if engine.dynamicRangeState.videoFormat == .sdr {   // as in SubtitleLayer
-                        slider("Brightness", "sun.max", $sdr, in: 0.1...1, reset: SubtitleStyle.sdrDefault)
-                        note("For SDR films. HDR films have their own setting.")
-                    } else {
-                        slider("Brightness", "sun.max", $hdr, in: 0.1...1, reset: SubtitleStyle.hdrDefault)
-                        note("For HDR and Dolby Vision films. SDR films have their own setting.")
-                    }
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("Settings", selection: $page) {
+                Text("Playback").tag(Panel?.some(.playback))
+                Text("Subtitles").tag(Panel?.some(.subtitles))
+            }.pickerStyle(.segmented)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    if page == .subtitles { subtitles } else { playback }
                 }
-            }
-        default: main
-        }
+            }.frame(maxHeight: 384).scrollIndicators(.hidden)
+        }.padding(.horizontal, 24).padding(.vertical, 22)
     }
 
     /// Blu-ray and DVD subtitles are pictures, with a size, font and place of their own.
@@ -162,55 +150,53 @@ struct SettingsPanel: View {
             && (engine.audioTracks.first { $0.id == engine.activeAudioTrackIndex }?.channels ?? 0) > 2
     }
 
-    private var main: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                SectionHeader("Playback")
-                row("Speed", "gauge.with.needle") {
-                    stepper("Speed", "\(player.speed.formatted(.number.precision(.fractionLength(0...2)))) ×",
-                            canGoDown: player.speed > 0.5, canGoUp: player.speed < Double(engine.maxSupportedRate),
-                            down: { player.setSpeed(player.speed - 0.25) }, up: { player.setSpeed(player.speed + 0.25) })
-                }
-                row("Mode", "play.rectangle.on.rectangle") {
-                    Picker("Mode", selection: $mode) { ForEach(PlayMode.allCases, id: \.self) { Text($0.rawValue) } }
-                        .labelsHidden().tint(.white)
-                }
-                if hasSpatialAudio {
-                    SectionHeader("Audio")
-                    row("Spatial Audio", "person.spatialaudio.fill", note: "For multichannel audio") {
-                        Picker("Spatial Audio", selection: $spatialAudio) { Text("Off").tag(false); Text("On").tag(true) }
-                            .labelsHidden().tint(.white)
-                            .onChange(of: spatialAudio) { Player.applySpatialAudio(to: engine.currentAVPlayerItem) }
-                    }
-                }
-                SectionHeader("Interface")
-                row("Skip Interval", "arrow.clockwise") { intervals }
-                SectionHeader("Subtitles")
-                if !hasPictureSubtitles {
-                    slider("Size", "textformat.size", $size, in: 0.5...2, reset: SubtitleStyle.sizeDefault)
-                    link("Position", "arrow.up.and.down.square", to: .position)
-                }
-                link("Appearance", "paintpalette", to: .appearance)
-                row("Delay", "stopwatch") {
-                    stepper("Delay", "\(player.subtitleDelay.formatted(.number.precision(.fractionLength(0...2)))) s",
-                            down: { player.subtitleDelay -= 0.25 }, up: { player.subtitleDelay += 0.25 })
-                }
-            }.padding(24)
+    @ViewBuilder private var playback: some View {
+        heading("Playing")
+        row("Speed", "gauge.with.needle") {
+            stepper("Speed", "\(player.speed.formatted(.number.precision(.fractionLength(0...2)))) ×",
+                    canGoDown: player.speed > 0.5, canGoUp: player.speed < Double(engine.maxSupportedRate),
+                    down: { player.setSpeed(player.speed - 0.25) }, up: { player.setSpeed(player.speed + 0.25) })
         }
-        .frame(maxHeight: 440).scrollIndicators(.hidden)
+        row("Skip", "arrow.clockwise") { intervals }
+        heading("When it ends")
+        Picker("When it ends", selection: $mode) { ForEach(PlayMode.allCases, id: \.self) { Text($0.label) } }
+            .pickerStyle(.segmented).padding(.vertical, 6)
+        if hasSpatialAudio {
+            heading("Sound")
+            row("Spatial Audio", "person.spatialaudio.fill", note: "For surround sound") {
+                Toggle("Spatial Audio", isOn: $spatialAudio).labelsHidden().tint(accent)
+                    .onChange(of: spatialAudio) { Player.applySpatialAudio(to: engine.currentAVPlayerItem) }
+            }
+        }
     }
 
-    private func subpage(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { page = .settings } label: {
-                Label(title, systemImage: "chevron.left").font(.subheadline.bold()).frame(height: 36).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("Back to settings")
-            content()
-        }.padding(24)
+    @ViewBuilder private var subtitles: some View {
+        if !hasPictureSubtitles {
+            heading("Text")
+            fonts
+            slider("Size", "textformat.size", $size, in: 0.5...2, reset: SubtitleStyle.sizeDefault)
+            slider("Position", "arrow.up.and.down", $position, in: 0...1, reset: SubtitleStyle.positionDefault)
+        }
+        heading("Brightness")
+        if hasPictureSubtitles {
+            row("Dim these subtitles", "photo") { Toggle("Dim these subtitles", isOn: $dimPictures).labelsHidden().tint(accent) }
+        }
+        if !hasPictureSubtitles || dimPictures {
+            if engine.dynamicRangeState.videoFormat == .sdr {   // as in SubtitleLayer
+                slider("SDR films", "sun.max", $sdr, in: 0.1...1, reset: SubtitleStyle.sdrDefault)
+            } else {
+                slider("HDR films", "sun.max", $hdr, in: 0.1...1, reset: SubtitleStyle.hdrDefault)
+            }
+        }
+        heading("Timing")
+        row("Delay", "stopwatch") {
+            stepper("Delay", "\(player.subtitleDelay.formatted(.number.precision(.fractionLength(0...2)))) s",
+                    down: { player.subtitleDelay -= 0.25 }, up: { player.subtitleDelay += 0.25 })
+        }
     }
 
-    private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.6)).padding(.top, 12).accessibilityAddTraits(.isHeader)
     }
 
     private func row(_ title: String, _ symbol: String, note: String? = nil, @ViewBuilder control: () -> some View) -> some View {
@@ -225,17 +211,11 @@ struct SettingsPanel: View {
         }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
     }
 
-    private func link(_ title: String, _ symbol: String, to target: Panel) -> some View {
-        Button { page = target } label: {
-            row(title, symbol) { Image(systemName: "chevron.right").fontWeight(.bold) }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(title)
-    }
-
     private func slider(_ title: String, _ symbol: String, _ value: Binding<Double>, in range: ClosedRange<Double>,
                         reset: Double) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).frame(width: 26).accessibilityHidden(true)
-            Text(title).accessibilityHidden(true)
+            Text(title).frame(width: 74, alignment: .leading).accessibilityHidden(true)
             Slider(value: value, in: range) { Text(title) }.tint(accent)
             Button { withAnimation(.bouncy) { value.wrappedValue = reset } } label: {
                 Image(systemName: "arrow.counterclockwise").frame(width: 32, height: 44).contentShape(Rectangle())
@@ -368,42 +348,22 @@ struct QueuePanel: View {
 private struct QueueRow: View {
     let file: URL
     let isCurrent: Bool
-    @State private var still: Still?
+    @ObservedObject private var library = Library.shared
 
     var body: some View {
         let name = displayTitle(file.lastPathComponent)
         HStack(spacing: 12) {
-            Color.white.opacity(0.1).frame(width: 92, height: 52)
-                .overlay { if let image = still?.image { Image(decorative: image, scale: 1).resizable().scaledToFill() } }
+            Picture(library.still(file)).frame(width: 92, height: 52)
                 .clipShape(.rect(cornerRadius: 10))
                 .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(accent, lineWidth: isCurrent ? 3 : 0) }
             VStack(alignment: .leading, spacing: 2) {
                 Text([name.title, name.detail].compactMap { $0 }.joined(separator: " ")).font(.subheadline.weight(.medium)).lineLimit(2)
-                Text(still.map { timecode($0.duration) } ?? " ").font(.caption2).foregroundStyle(.white.opacity(0.55))
+                Text(library.info[file.lastPathComponent].map { timecode($0.duration) } ?? " ").font(.caption2).foregroundStyle(.white.opacity(0.55))
             }
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
-        .task { still = await Still.of(file) }
-    }
-}
-
-/// A picture from early in a film, and how long the film is.
-@MainActor
-private struct Still {
-    let image: CGImage?
-    let duration: Double
-    private static var known: [URL: Still] = [:]
-
-    static func of(_ file: URL) async -> Still? {
-        if let still = known[file] { return still }
-        let duration = await Task.detached { (try? AetherEngine.probe(url: file))?.durationSeconds }.value
-        guard let duration, !Task.isCancelled else { return nil }
-        let frames = FrameExtractor(url: file)
-        let still = Still(image: await frames.thumbnail(at: duration * 0.15), duration: duration)
-        await frames.shutdown()
-        if still.image != nil { known[file] = still }
-        return still
+        .task { await library.load(file, whileWatching: true) }
     }
 }

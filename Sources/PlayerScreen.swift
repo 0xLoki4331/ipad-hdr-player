@@ -1,8 +1,8 @@
 import Engine
 import SwiftUI
 
-/// The panels that open in a corner over the player. Position and appearance are pages of the settings.
-enum Panel { case tracks, settings, position, appearance, queue }
+/// The panels that open in a corner over the player. Playback and subtitles are the two tabs of the settings.
+enum Panel { case tracks, playback, subtitles, queue }
 
 struct PlayerScreen: View {
     @ObservedObject var player: Player
@@ -14,14 +14,14 @@ struct PlayerScreen: View {
     @AppStorage(skipIntervalKey) private var interval = 10
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isStyling: Bool { [.settings, .position, .appearance].contains(panel) }
+    private var isStyling: Bool { panel == .subtitles }
 
     var body: some View {
         ZStack {
             Color.black
             AetherPlayerSurface(engine: engine)
             SubtitleLayer(engine: engine, clock: engine.clock, delay: player.subtitleDelay,
-                          lifted: controlsVisible && panel != .position, showsSample: isStyling)
+                          lifted: controlsVisible && !isStyling, showsSample: isStyling)
             // Off the screen, because even at 2% its knob shows over a dark film. Not hidden or at zero
             // opacity: the system would then bring up its own volume bar.
             SystemVolumeView(view: player.levels.volumeView).frame(width: 1, height: 1).opacity(0.02).offset(x: -3000)
@@ -111,12 +111,12 @@ struct PlayerScreen: View {
                             .padding(.horizontal, 28).frame(height: 44)
                             .glassEffect(.regular.interactive(), in: .capsule)
                         pill {
-                            icon("Settings", "switch.2") { panel = .settings }
+                            icon("Settings", "switch.2") { panel = .playback }
                             icon("Audio and subtitles", "list.bullet") { panel = .tracks }
                         }
                     }
                     .padding(.horizontal, 65)
-                    .opacity(panel == .position ? 0 : 1)   // the text being moved may sit right there
+                    .opacity(isStyling ? 0 : 1)   // the text being moved may sit right there
                     .transition(slide(40))
                 }
             }
@@ -158,7 +158,7 @@ struct PlayerScreen: View {
                 switch open {
                 case .tracks: TracksPanel(player: player, engine: engine)
                 case .queue: QueuePanel(player: player, engine: engine)
-                case .settings, .position, .appearance: SettingsPanel(player: player, engine: engine, page: $panel)
+                case .playback, .subtitles: SettingsPanel(player: player, engine: engine, page: $panel)
                 }
             }
             .frame(width: open == .tracks ? 348 : 369)

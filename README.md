@@ -24,14 +24,22 @@ Reinstalling over the top with the same Apple ID keeps your videos; deleting the
 - Files app: On My iPad › HDR Player, or Open File to play from a USB drive without copying, or
 - Open URL, streaming from the PC over Wi-Fi.
 
+## Library
+
+- **Continue Watching** resumes with one tap, and offers the next episode once you finish one.
+- Files named like `Some.Show.S01E03.mkv` are grouped into shows and seasons; everything else is a movie.
+- Posters, descriptions and episode names come from Cinemeta, the public database behind Stremio. The app sends it
+  the titles it finds in your file names and nothing else. Everything found is kept on the iPad for use offline.
+- Hold a poster to mark it as watched, or to pick the right film if the wrong one was found.
+
 ## Controls
 
 - Swipe up or down on the **right** for brightness, on the **left** for volume.
 - Tap the **middle** to pause or play. Tap anywhere else for the controls.
 - A film in Dolby Vision, HDR10+, HDR10 or HLG shows which one for a few seconds as it starts.
 - Double-tap the right side to skip ahead, the left side to go back. Keep tapping to skip further.
-- **Switches button:** speed, what happens when a film ends, how far a skip goes, and the subtitles' size,
-  position, font, brightness (separate for HDR and SDR) and delay.
+- **Switches button:** a Playback tab with speed, how far a skip goes and what happens when a film ends, and a
+  Subtitles tab with font, size, position, brightness (separate for HDR and SDR) and delay.
 - **List button:** audio and subtitle tracks, and the format. A Dolby Vision film can be switched to the HDR10
   picture inside it, to compare the two.
 - **Stack button, top right:** the other films in the app's folder, chapters, and screenshots.
