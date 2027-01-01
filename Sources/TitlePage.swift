@@ -303,20 +303,21 @@ struct TitlePage: View {
 }
 
 /// The name as on the poster, or in letters if there is no picture of it.
-private struct Logo: View {
+struct Logo: View {
     let url: URL?
     let name: String
+    var size = CGSize(width: 320, height: 110)
     @State private var image: UIImage?
     @State private var isMissing = false
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             if let image {
-                Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 320, maxHeight: 110, alignment: .bottomLeading).transition(.blurReplace)
+                Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: size.width, maxHeight: size.height, alignment: .bottomLeading).transition(.blurReplace)
             } else if url == nil || isMissing {
-                Text(name).font(.system(size: 44, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                Text(name).font(.system(size: size.height * 0.4, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
             } else {
-                Color.clear.frame(width: 320, height: 110)   // keeps its place while it loads
+                Color.clear.frame(width: size.width, height: size.height)   // keeps its place while it loads
             }
         }
         .animation(.smooth(duration: 0.3), value: image)

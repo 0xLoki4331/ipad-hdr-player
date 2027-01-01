@@ -209,6 +209,7 @@ struct WatchedMark: View {
     }
 }
 
+/// The artwork of the show or film with its name on it, and below it where you were.
 private struct ContinueCard: View {
     let player: Player
     let title: Title
@@ -217,21 +218,33 @@ private struct ContinueCard: View {
 
     var body: some View {
         let online = library.online[title.id]
-        let detail = [title.isShow ? video.name.detail : nil, library.position(video) > 0 ? library.timeLeft(video) : "Next episode"]
+        let place = title.isShow ? "S\(video.name.season ?? 1) E\(video.name.episode ?? 1)" : library.name(title)
+        let left = library.position(video) > 0 ? library.timeLeft(video) ?? "Resume" : nil
         Button { player.open(video.url) } label: {
             VStack(alignment: .leading, spacing: 2) {
-                // An episode shows itself; a film has a better picture online.
-                Picture(title.isShow ? nil : online?.background, library.still(video.url), online?.background)
+                Picture(online?.background, library.still(video.url))
                     .aspectRatio(16 / 9, contentMode: .fit)
-                    .overlay(alignment: .bottom) { if let progress = library.progress(video) { ProgressLine(value: progress) } }
-                    .overlay { PlayMark() }
+                    .overlay { LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .leading, endPoint: .init(x: 0.65, y: 0.5)) }
+                    .overlay { LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .init(x: 0.5, y: 0.6), endPoint: .bottom) }
+                    .overlay(alignment: .leading) {
+                        Logo(url: online?.logo, name: library.name(title), size: CGSize(width: 140, height: 60)).frame(maxWidth: 190, alignment: .leading).padding(.leading, 18)
+                    }
+                    .overlay(alignment: .bottomLeading) { Image(systemName: "play.fill").font(.title3).padding(.leading, 18).padding(.bottom, 16) }
+                    .overlay(alignment: .bottomLeading) {
+                        if let progress = library.progress(video) {
+                            Color.white.opacity(0.3).overlay { accent.scaleEffect(x: progress, anchor: .leading) }.frame(height: 4)
+                        }
+                    }
                     .clipShape(.rect(cornerRadius: 14))
                     .padding(.bottom, 7)
-                Text(library.name(title)).font(.subheadline.weight(.semibold))
-                Text(detail.compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
+                Group {
+                    Text(place).font(.headline)
+                    Text(left ?? "Next Episode").font(.subheadline).foregroundStyle(left == nil ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+                }.padding(.leading, 6)
             }.lineLimit(1).frame(width: 320, alignment: .leading)
         }
         .buttonStyle(CardStyle())
+        .accessibilityLabel("\(library.name(title)), \(title.isShow ? place + ", " : "")\(left ?? "Next Episode")")
         .contextMenu { Button("Mark as Watched", systemImage: "checkmark.circle") { library.setWatched(true, video) } }
         .modifier(Informed(title: title, file: video.url))
     }
