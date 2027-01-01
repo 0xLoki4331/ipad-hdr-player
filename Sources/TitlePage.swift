@@ -6,6 +6,7 @@ struct TitlePage: View {
     /// As it was when tapped; the library may know more by now.
     let opened: Title
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var laptop = Laptop.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     /// The episode tapped. Until then, and after watching something, it is the one to watch next.
@@ -262,7 +263,7 @@ struct TitlePage: View {
             Button("Play", systemImage: "play") { player.open(video.url) }
             Button(isWatched ? "Mark as Unwatched" : "Mark as Watched", systemImage: isWatched ? "eye.slash" : "eye") { library.setWatched(!isWatched, video) }
         }
-        .task(id: library.isWatching) { if !library.isWatching { await library.load(video.url) } }
+        .task(id: [library.isWatching, laptop.isThere]) { if !library.isWatching { await library.load(video.url) } }
     }
 
     @ViewBuilder private var cast: some View {

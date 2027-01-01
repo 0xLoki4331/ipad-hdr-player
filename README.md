@@ -3,6 +3,7 @@
 An iPad player for Dolby Vision / HDR10 / HDR10+ / HLG video in MKV, MP4, TS, AVI, WebM and more.
 Playback is [AetherEngine](https://github.com/superuser404notfound/AetherEngine) (LGPL-3.0), which
 repackages MKV on the fly so Apple's own decoder plays the Dolby Vision. Needs iPadOS 26+.
+Shared folders are read with [SMBClient](https://github.com/kishikawakatsumi/SMBClient) (MIT, © Kishikawa Katsumi).
 
 GitHub Actions builds it, so no Mac is involved. Every push to `main` produces an unsigned `HDRPlayer.ipa`.
 

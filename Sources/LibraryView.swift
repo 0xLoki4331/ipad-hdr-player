@@ -294,11 +294,12 @@ struct Informed: ViewModifier {
     let title: Title
     let file: URL
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var laptop = Laptop.shared
 
     func body(content: Content) -> some View {
         content
             .task(id: title.id) { await library.lookUp(title) }
-            .task(id: library.isWatching) { if !library.isWatching { await library.load(file) } }
+            .task(id: [library.isWatching, laptop.isThere]) { if !library.isWatching { await library.load(file) } }
     }
 }
 

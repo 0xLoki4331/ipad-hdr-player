@@ -15,7 +15,7 @@ final class Laptop: ObservableObject {
     @Published private(set) var problem: String?
     @Published private(set) var isLooking = false
     /// Whether it answered the last time. Nothing but playing is tried while it does not.
-    private(set) var isThere = false
+    @Published private(set) var isThere = false
 
     private static let list = URL.applicationSupportDirectory.appending(path: "laptop.json")
 
@@ -88,7 +88,14 @@ final class Laptop: ObservableObject {
 
     func open(_ file: URL) async throws -> SharedSource {
         guard let login else { throw ShareError.unreachable }
-        return try await SharedSource(file, login)
+        do {
+            let source = try await SharedSource(file, login)
+            if !isThere { isThere = true }
+            return source
+        } catch {
+            if case ShareError.unreachable = error, isThere { isThere = false }
+            throw error
+        }
     }
 
     private func keep(_ found: [SharedFile]) { files = Dictionary(found.map { ($0.url, $0) }) { first, _ in first } }
