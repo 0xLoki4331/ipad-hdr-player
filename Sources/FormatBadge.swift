@@ -116,37 +116,37 @@ private struct DoubleD: View {
     }
 }
 
-/// The logo of a film's format, small, for the corner of its poster.
-struct FormatTag: View {
+/// How sharp a film is, small, for the corner of its poster.
+struct ResolutionTag: View {
     let info: FileInfo
 
     var body: some View {
-        if info.is4K || info.format != nil {
-            HStack(spacing: 7) {
-                if info.is4K { Text("4K").font(.system(size: 12, weight: .heavy)) }
-                if let format = info.format, let logo = officialLogo(format) {
-                    Image(uiImage: logo).resizable().scaledToFit().frame(height: format == "Dolby Vision" ? 20 : 16)
-                } else { drawn }
-            }
-            .foregroundStyle(.white).lineLimit(1).fixedSize()
-            .padding(.horizontal, 8).frame(height: 29)
-            .background(.black.opacity(0.35), in: .rect(cornerRadius: 9)).background(.ultraThinMaterial, in: .rect(cornerRadius: 9))
-            .accessibilityElement(children: .ignore).accessibilityLabel(info.quality)
+        if info.resolution != "SD" {
+            Text(info.resolution).font(.system(size: 10.5, weight: .bold)).foregroundStyle(.white)
+                .padding(.horizontal, 6).frame(height: 19)
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
         }
     }
+}
 
-    @ViewBuilder private var drawn: some View {
-        switch info.format {
-        case "Dolby Vision":
-            DoubleD(height: 13)
-            VStack(alignment: .leading, spacing: -1) {
-                Text("Dolby").font(.system(size: 11, weight: .bold))
-                Text("VISION").font(.system(size: 6.5, weight: .semibold)).kerning(1.7)
-            }.padding(.leading, -2)
-        case let other?:
-            Text(other).font(.system(size: 10.5, weight: .bold)).padding(.horizontal, 5).frame(height: 17)
-                .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 1.3) }
-        case nil: EmptyView()
+/// The logo of a film's format, to stand in a line of text.
+struct FormatMark: View {
+    let format: String
+
+    var body: some View {
+        Group {
+            if let logo = officialLogo(format) {
+                Image(uiImage: logo).resizable().scaledToFit().frame(height: format == "Dolby Vision" ? 25 : 18)
+            } else if format == "Dolby Vision" {
+                HStack(spacing: 5) {
+                    DoubleD(height: 13)
+                    Text("Dolby Vision").font(.footnote.weight(.semibold))
+                }
+            } else {
+                Text(format).font(.system(size: 10.5, weight: .bold)).padding(.horizontal, 5).frame(height: 18)
+                    .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 1.3) }
+            }
         }
+        .accessibilityElement(children: .ignore).accessibilityLabel(format)
     }
 }

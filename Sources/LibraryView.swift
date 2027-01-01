@@ -364,7 +364,7 @@ struct PosterCard: View {
                 Picture(library.online[title.id]?.poster, library.still(first.url))
                     .aspectRatio(2 / 3, contentMode: .fit)
                     .overlay(alignment: .topTrailing) { if isWatched { WatchedMark().padding(8) } }
-                    .overlay(alignment: .bottomLeading) { if let info = library.info[first.url.lastPathComponent] { FormatTag(info: info).padding(8) } }
+                    .overlay(alignment: .bottomLeading) { if let info = library.info[first.url.lastPathComponent] { ResolutionTag(info: info).padding(8) } }
                     .clipShape(.rect(cornerRadius: 14))
                     .modifier(PosterSource(title: title))
                     .padding(.bottom, 7)

@@ -16,7 +16,15 @@ let online = [Part(name: "Recap", start: 0, end: 58), Part(name: "Intro", start:
 marks = Marks(online: online, duration: hour)
 check(marks.skip(at: 10) == online[0] && marks.credits == 3450)
 // The same on a longer cut: the credits are somewhere else in it.
-check(Marks(online: online, duration: 4000).credits == nil)
+check(Marks(online: online, duration: 4000).credits == nil && Marks(online: online, duration: 4000).early == 3450)
+// A file that marks only the last part of the credits: offered early, started by itself only at the mark.
+let late = [Part(name: "Part 01", start: 0, end: 3450), Part(name: "End Credits", start: 3450, end: hour)]
+marks = Marks(chapters: late, duration: hour)
+check(marks.early == nil && marks.nextEpisode(duration: hour) == 3450 && marks.isAlmostOver(at: 3378, duration: hour) && !marks.isAlmostOver(at: 3300, duration: hour))
+marks = Marks(chapters: late, usual: 222, duration: hour)
+check(marks.credits == 3450 && marks.early == 3378 && marks.nextEpisode(duration: hour) == 3378)
+check(Marks(chapters: late, online: [Part(name: "Credits", start: 3380, end: 3600)], duration: hour).early == 3380)
+check(Marks(chapters: late, usual: 100, duration: hour).early == nil)
 check(Marks(online: [Part(name: "Intro", start: 50, end: 40), Part(name: "Intro", start: 5000, end: 5060)], duration: hour).skips.isEmpty)
 check(Marks(chapters: [Part(name: "Intro", start: 30, end: 90)], online: online, duration: hour).skips == [Part(name: "Intro", start: 30, end: 90)])
 

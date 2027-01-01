@@ -36,10 +36,9 @@ struct FileInfo: Codable {
     /// By width too: a wide film in 4K is only 1600 lines high.
     var is4K: Bool { width >= 3000 || height >= 1600 }
 
+    var resolution: String { is4K ? "4K" : width >= 1200 || height >= 700 ? "HD" : "SD" }
     /// "4K · Dolby Vision"
-    var quality: String {
-        [is4K ? "4K" : width >= 1200 || height >= 700 ? "HD" : "SD", format].compactMap { $0 }.joined(separator: " · ")
-    }
+    var quality: String { [resolution, format].compactMap { $0 }.joined(separator: " · ") }
 }
 
 /// The films in the app's folder, what is known about them, and how far each has been watched.
@@ -109,6 +108,15 @@ final class Library: ObservableObject {
     // ponytail: keyed by file name, so two different files with the same name share a position.
     static func positionKey(_ url: URL) -> String { "position:" + url.lastPathComponent }
     static func playedKey(_ url: URL) -> String { "played:" + url.lastPathComponent }
+    static func almostOverKey(_ url: URL) -> String { "almostOver:" + url.lastPathComponent }
+
+    /// Left during the last scene or the credits.
+    private func isAlmostOver(_ video: Video) -> Bool { position(video) > 0 && UserDefaults.standard.bool(forKey: Self.almostOverKey(video.url)) }
+
+    /// Whoever goes on to the next episode has seen the one before.
+    func finishOneBefore(_ playing: Playing) {
+        if let before = playing.show.videos.last(where: { $0.name.isBefore(playing.now.name) }), isAlmostOver(before) { setWatched(true, before) }
+    }
 
     /// Seconds into the film, 0 when not started or finished.
     func position(_ video: Video) -> Double { UserDefaults.standard.double(forKey: Self.positionKey(video.url)) }
@@ -159,8 +167,10 @@ final class Library: ObservableObject {
         let last = title.videos.indices.filter { position(title.videos[$0]) > 0 || isWatched(title.videos[$0]) }
             .max { (played(title.videos[$0]), $0) < (played(title.videos[$1]), $1) }
         guard let last else { return nil }
-        if position(title.videos[last]) > 0 { return title.videos[last] }
-        return title.isShow ? title.videos[(last + 1)...].first { !isWatched($0) } : nil
+        let video = title.videos[last]
+        let next = title.isShow ? title.videos[(last + 1)...].first { video.name.isBefore($0.name) && !isWatched($0) } : nil
+        if position(video) > 0 { return isAlmostOver(video) ? next ?? video : video }
+        return next
     }
 
     struct Started: Identifiable {

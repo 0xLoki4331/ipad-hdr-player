@@ -90,8 +90,11 @@ struct TitlePage: View {
                     if title.isShow {
                         Text("S\(video.name.season ?? 1) • E\(video.name.episode ?? 1)" + (episode?.name.map { " - \($0)" } ?? "")).font(.title3.bold()).lineLimit(2)
                     }
-                    line([info.map { Library.length($0.duration) }, title.isShow ? episode?.aired.flatMap({ Self.day($0) }) ?? online?.year : online?.year ?? title.year,
-                          info?.quality])
+                    HStack(spacing: 10) {
+                        line([info.map { Library.length($0.duration) }, title.isShow ? episode?.aired.flatMap({ Self.day($0) }) ?? online?.year : online?.year ?? title.year,
+                              info?.resolution])
+                        if let format = info?.format { FormatMark(format: format) }
+                    }
                     HStack(spacing: 14) {
                         if let rating = online?.rating {
                             Label(rating, systemImage: "star.fill").labelStyle(Rating()).accessibilityLabel("Rated \(rating) at IMDb")

@@ -6,9 +6,12 @@ struct Marks: Equatable {
     /// "Recap" and "Intro".
     var skips: [Part] = []
     var credits: Double?
+    /// Credits that probably began before that. The next episode is offered from here, but does not start by itself.
+    var early: Double?
 
     /// The file's own chapters come first. What the internet knows was timed on a copy that may have been cut differently.
-    init(chapters: [Part] = [], online: [Part] = [], duration: Double = 0) {
+    /// `usual` is how long before the end you went on to the next episode of this show.
+    init(chapters: [Part] = [], online: [Part] = [], usual: Double? = nil, duration: Double = 0) {
         func isNamed(_ part: Part, _ pattern: String) -> Bool {
             part.name.trimmingCharacters(in: .whitespaces).range(of: "^(\(pattern))$", options: [.regularExpression, .caseInsensitive]) != nil
         }
@@ -25,9 +28,10 @@ struct Marks: Equatable {
         let sound = online.filter { $0.start >= 0 && $0.start < $0.end && $0.end <= duration + 5 }
         if skips.isEmpty { skips = sound.filter { $0.name != "Credits" && $0.start < duration / 2 && $0.end - $0.start <= 300 } }
         // These start the next episode, so they have to end where this file does.
-        if credits == nil, let part = sound.first(where: { $0.name == "Credits" }), part.start > duration * 0.75, duration - part.end < 10 {
-            credits = part.start
-        }
+        let known = sound.first { $0.name == "Credits" && $0.start > duration * 0.75 }
+        if credits == nil, let known, duration - known.end < 10 { credits = known.start }
+        // Some files mark only the last part of the credits, such as the names of the dubbing studios.
+        if let start = usual.map({ duration - $0 }) ?? known?.start, start > duration * 0.75, start < credits ?? duration - 30 { early = start }
     }
 
     /// The one under way. A recap can run into the intro, so the one that ends last.
@@ -36,5 +40,8 @@ struct Marks: Equatable {
     }
 
     /// From when the next episode is offered.
-    func nextEpisode(duration: Double) -> Double { credits ?? max(duration - 30, duration * 0.9) }
+    func nextEpisode(duration: Double) -> Double { early ?? credits ?? max(duration - 30, duration * 0.9) }
+
+    /// So near the end that the library goes on to the next episode, although this one keeps its place.
+    func isAlmostOver(at time: Double, duration: Double) -> Bool { time >= max(nextEpisode(duration: duration) - 90, duration * 0.75) }
 }

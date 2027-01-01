@@ -17,11 +17,12 @@ struct Prompts: View {
         let skip = isOpen ? player.marks.skip(at: time) : nil
         let next = offered(at: time)
         // Without known credits the episode plays to its end, and the end itself starts the next one.
+        let isCounting = mode != .once && time >= player.marks.credits ?? engine.duration - 30
         let left = player.marks.credits == nil ? engine.duration - time : min(10 - waited, engine.duration - time)
         let isOver = next != nil && player.marks.credits != nil && mode != .once && waited >= 10
         ZStack(alignment: .bottomTrailing) {
             if let next, let show = player.episode?.show {
-                card(next, of: show, left: mode == .once ? nil : Int(max(left, 0).rounded(.up)))
+                card(next, of: show, left: isCounting ? Int(max(left, 0).rounded(.up)) : nil)
                     .transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity))
             } else if let skip {
                 Button { Task { await player.seek(to: skip.end) } } label: {
@@ -36,7 +37,7 @@ struct Prompts: View {
         .animation(.bouncy(duration: 0.4), value: next)
         .onChange(of: next) { waited = 0 }
         .onChange(of: time) { before, now in
-            guard next != nil else { return }
+            guard next != nil, now >= player.marks.credits ?? 0 else { return waited = 0 }
             waited = (0...2).contains(now - before) ? waited + now - before : 0
         }
         .onChange(of: isOver) { if isOver { player.playNext() } }
@@ -75,7 +76,7 @@ struct Prompts: View {
                 }.contentShape(Rectangle())
             }
             .buttonStyle(CardStyle()).accessibilityLabel("Play next episode, \(place)")
-            Button { player.staysHere = true } label: {
+            Button { player.stay() } label: {
                 Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.7)).frame(width: 44, height: 72).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Stay with this episode")
         }

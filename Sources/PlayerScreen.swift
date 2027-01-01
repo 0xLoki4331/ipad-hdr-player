@@ -109,8 +109,9 @@ struct PlayerScreen: View {
         GlassEffectContainer(spacing: 0) {
             VStack {
                 if controlsVisible {
-                    HStack {
+                    HStack(spacing: 12) {
                         round { icon("Close", "xmark") { player.close() } }
+                        if let url = player.url { NowPlaying(url: url).id(url).transition(.blurReplace) }
                         Spacer()
                         round { icon("Now playing", "play.square.stack") { panel = .queue } }
                     }
@@ -125,6 +126,7 @@ struct PlayerScreen: View {
                             icon(engine.state == .playing ? "Pause" : "Play",
                                  engine.state == .playing ? "pause.fill" : "play.fill", size: 24, motion: .replace) { player.togglePlay() }
                             icon("Forward \(interval) seconds", "goforward.\(interval)", motion: .forward) { player.skip(Double(interval)) }
+                            if player.episode?.next != nil { icon("Next episode", "forward.end.fill") { player.goToNext() } }
                         }
                         Scrubber(player: player, engine: engine, clock: engine.clock, isScrubbing: $isScrubbing)
                             .id(player.url)   // a drag does not go on into the next episode
@@ -184,6 +186,38 @@ struct PlayerScreen: View {
             .glassEffect(.regular, in: .rect(cornerRadius: 36))
             .padding(.horizontal, 10).padding(.top, 37).padding(.bottom, 38)
         }
+    }
+}
+
+/// What is playing: its poster, its name, and the episode or the year.
+private struct NowPlaying: View {
+    let url: URL
+    @ObservedObject private var library = Library.shared
+
+    var body: some View {
+        let title = library.titles.first { $0.videos.contains { $0.url == url } }
+        let online = title.flatMap { library.online[$0.id] }
+        let file = displayTitle(url.lastPathComponent)
+        HStack(spacing: 11) {
+            if let poster = online?.poster { Picture(poster).frame(width: 36, height: 54).clipped() }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(online?.name ?? file.title).font(.headline)
+                if let season = file.season, let episode = file.episode {
+                    let name = online?.episodes.first { $0.season == season && $0.number == episode }?.name
+                    HStack(spacing: 8) {
+                        Text("S\(season) E\(episode)").fontWeight(.semibold).foregroundStyle(.white.opacity(0.9))
+                        if let name { Text(name).foregroundStyle(.white.opacity(0.65)) }
+                    }.font(.footnote)
+                } else if let year = online?.year ?? file.year {
+                    Text(year).font(.footnote).foregroundStyle(.white.opacity(0.65))
+                }
+            }.lineLimit(1)
+        }
+        .padding(.leading, online?.poster == nil ? 18 : 0).padding(.trailing, 18).frame(height: 54)
+        .clipShape(.rect(cornerRadius: 15)).glassEffect(.regular, in: .rect(cornerRadius: 15))
+        .frame(maxWidth: 460, alignment: .leading)
+        .allowsHitTesting(false)   // a tap hides the controls, like everywhere on the film
+        .accessibilityElement(children: .combine)
     }
 }
 

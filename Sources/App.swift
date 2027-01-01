@@ -76,7 +76,7 @@ final class Player: ObservableObject {
     @Published private(set) var episode: Library.Playing?
     @Published private(set) var marks = Marks()
     /// The next episode was turned down.
-    @Published var staysHere = false
+    @Published private(set) var staysHere = false
     private var online: [Marks.Part] = []
     /// For the picture over the time bar.
     private var frames: FrameExtractor?
@@ -127,6 +127,7 @@ final class Player: ObservableObject {
         let saved = UserDefaults.standard.double(forKey: Library.positionKey(newURL))
         load(from: saved > 0 && !fromStart ? saved : nil)
         episode = Library.shared.episode(at: newURL)
+        if let episode { Library.shared.finishOneBefore(episode) }
         if let episode, let id = Library.shared.online[episode.show.id]?.id {
             Task {
                 // Without an answer there is just no button.
@@ -140,8 +141,31 @@ final class Player: ObservableObject {
     private func findMarks() {
         let duration = engine.duration
         let chapters = engine.mediaChapters.map { Marks.Part(name: $0.name, start: $0.startSeconds, end: $0.startSeconds + $0.durationSeconds) }
-        let found = episode == nil || duration <= 0 ? Marks() : Marks(chapters: chapters, online: online, duration: duration)
-        if found != marks { marks = found }
+        let usual = creditsKey.flatMap { UserDefaults.standard.object(forKey: $0) as? Double }
+        let found = episode == nil || duration <= 0 ? Marks() : Marks(chapters: chapters, online: online, usual: usual, duration: duration)
+        guard found != marks else { return }
+        marks = found
+        func place(_ time: Double?) -> String { time.map { String(Int($0)) } ?? "unknown" }
+        Log.write("[app] credits at \(place(found.credits)), early \(place(found.early)), of \(Int(duration)) s, chapters \(chapters.suffix(3).map(\.name))")
+    }
+
+    /// How long before the end the credits of this show begin, when its files mark them too late.
+    private var creditsKey: String? { episode.map { "credits:" + $0.show.id } }
+
+    /// The next episode, asked for with the button. Near the end that tells when the credits begin,
+    /// and the show's other episodes offer theirs as early.
+    func goToNext() {
+        guard let next = episode?.next else { return }
+        let time = engine.clock.currentTime, left = engine.duration - time
+        guard engine.duration > 0, left < 300 || marks.isAlmostOver(at: time, duration: engine.duration) else { return open(next.url) }   // keeps its place
+        if let creditsKey, left > 30, time < marks.nextEpisode(duration: engine.duration) { UserDefaults.standard.set(left, forKey: creditsKey) }
+        playNext()
+    }
+
+    /// Turns the next episode down. If it was offered early, that was too early for this show.
+    func stay() {
+        staysHere = true
+        if let creditsKey, engine.clock.currentTime < marks.credits ?? engine.duration - 30 { UserDefaults.standard.removeObject(forKey: creditsKey) }
     }
 
     func playNext() {
@@ -359,6 +383,7 @@ final class Player: ObservableObject {
         // Time is still 0 while loading, and a brief look should not undo what is stored.
         guard finished || time > 60 else { return }
         UserDefaults.standard.set(finished ? 0 : time, forKey: Library.positionKey(url))
+        UserDefaults.standard.set(marks.isAlmostOver(at: time, duration: engine.duration), forKey: Library.almostOverKey(url))
         UserDefaults.standard.set(Date.now, forKey: Library.playedKey(url))
     }
 
