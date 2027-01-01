@@ -129,7 +129,7 @@ struct LevelBar: View {
 }
 
 /// "0:10 →" with the new position, in the corner after a double tap.
-struct SkipBadge: View {
+private struct SkipBadge: View {
     let skipped: Double
     let duration: Double
     @ObservedObject var clock: PlaybackClock
