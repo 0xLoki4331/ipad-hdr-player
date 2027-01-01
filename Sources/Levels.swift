@@ -162,12 +162,15 @@ private struct SkipBadge: View {
 }
 
 /// The picture itself: tap the middle to pause, anywhere else for the controls, double-tap a side to skip, swipe up or down on the
-/// right for brightness and on the left for volume.
+/// right for brightness and on the left for volume, pinch to fill the screen.
 struct TouchSurface: View {
-    let player: Player
+    @ObservedObject var player: Player
     /// The controls show the time already, so the badge is only for when they are hidden.
     let showsSkipBadge: Bool
+    /// How far two fingers have moved apart, 1 when there are none.
+    @Binding var pinch: Double
     let toggleControls: () -> Void
+    @GestureState private var magnification: Double? = nil
     /// A drag keeps the level it began with; `kind` is nil when the drag is not ours to handle.
     @State private var drag: (kind: Levels.Kind?, start: Double)?
     @GestureState private var dragging = false
@@ -186,9 +189,14 @@ struct TouchSurface: View {
                             else { toggleControls() }
                         }))
                 .simultaneousGesture(swipe(in: geo.size))
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .updating($magnification) { change, state, _ in state = Double(change.magnification) }
+                        .onEnded { if abs($0.magnification - 1) > 0.05 { player.fillsScreen = $0.magnification > 1 } })
                 .accessibilityLabel("Show or hide controls")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { toggleControls() }
+                .accessibilityAction(named: player.fillsScreen ? "Show the whole picture" : "Fill the screen") { player.fillsScreen.toggle() }
             if skipped != 0, showsSkipBadge {
                 SkipBadge(skipped: skipped, duration: player.engine.duration, clock: player.engine.clock)
                     .padding(.leading, 19).padding(.top, 25).allowsHitTesting(false)
@@ -196,6 +204,7 @@ struct TouchSurface: View {
             }
         }
         .onChange(of: dragging) { if !dragging { drag = nil } }
+        .onChange(of: magnification) { pinch = magnification ?? 1 }
         .animation(.bouncy(duration: 0.35), value: skipped)
         .task(id: skipped) {
             try? await Task.sleep(for: .seconds(0.9))
@@ -217,6 +226,12 @@ struct TouchSurface: View {
         DragGesture(minimumDistance: 12)
             .updating($dragging) { _, state, _ in state = true }
             .onChanged { change in
+                if magnification != nil {
+                    // The first finger of a pinch may already have moved a level.
+                    if let drag, let kind = drag.kind { player.levels.set(kind, to: drag.start) }
+                    drag = (nil, 0)
+                    return
+                }
                 if drag == nil {
                     // Swipes from the edges belong to Control Center and the Home bar.
                     let ours = abs(change.translation.height) > abs(change.translation.width)

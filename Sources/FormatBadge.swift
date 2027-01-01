@@ -74,12 +74,7 @@ private struct FormatLogo: View {
         switch format {
         case .dolbyVision:
             HStack(spacing: 10) {
-                HStack(spacing: 2) {
-                    UnevenRoundedRectangle(bottomTrailingRadius: 12.5, topTrailingRadius: 12.5).frame(width: 16.5, height: 25)
-                        .offset(x: settled ? 0 : -12)
-                    UnevenRoundedRectangle(topLeadingRadius: 12.5, bottomLeadingRadius: 12.5).frame(width: 16.5, height: 25)
-                        .offset(x: settled ? 0 : 12)
-                }
+                DoubleD(height: 25, apart: settled ? 0 : 12)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Dolby").font(.system(size: 20, weight: .bold))
                     Text("VISION").font(.system(size: 9.5, weight: .medium)).kerning(4)
@@ -97,5 +92,78 @@ private struct FormatLogo: View {
     private func wordmark(_ text: String) -> some View {
         Text(text).font(.system(size: 24, weight: .heavy).width(.expanded))
             .scaleEffect(settled ? 1 : 0.8).blur(radius: settled ? 0 : 6)
+    }
+}
+
+private struct DoubleD: View {
+    let height: Double
+    var apart = 0.0
+
+    var body: some View {
+        let round = height / 2
+        HStack(spacing: height * 0.08) {
+            UnevenRoundedRectangle(bottomTrailingRadius: round, topTrailingRadius: round).frame(width: height * 0.66, height: height).offset(x: -apart)
+            UnevenRoundedRectangle(topLeadingRadius: round, bottomLeadingRadius: round).frame(width: height * 0.66, height: height).offset(x: apart)
+        }
+    }
+}
+
+/// The logo of a film's format, small, for the corner of its poster.
+struct FormatTag: View {
+    let info: FileInfo
+
+    var body: some View {
+        if info.is4K || info.format != nil {
+            HStack(spacing: 7) {
+                if info.is4K { Text("4K").font(.system(size: 12, weight: .heavy)) }
+                switch info.format {
+                case "Dolby Vision":
+                    DoubleD(height: 13)
+                    VStack(alignment: .leading, spacing: -1) {
+                        Text("Dolby").font(.system(size: 11, weight: .bold))
+                        Text("VISION").font(.system(size: 6.5, weight: .semibold)).kerning(1.7)
+                    }.padding(.leading, -2)
+                case "HDR10+":
+                    HStack(alignment: .firstTextBaseline, spacing: 1) {
+                        Fan().padding(.trailing, 2)
+                        Text("HDR").font(.system(size: 12, weight: .heavy).width(.expanded))
+                        Text("10").font(.system(size: 9, weight: .heavy))
+                            .foregroundStyle(LinearGradient(colors: [Fan.colors[1], Fan.colors[2], Fan.colors[3], Fan.colors[4]], startPoint: .leading, endPoint: .trailing))
+                        Text("+").font(.system(size: 11, weight: .heavy))
+                    }
+                case let other?:
+                    Text(other).font(.system(size: 10.5, weight: .bold)).padding(.horizontal, 5).frame(height: 17)
+                        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 1.3) }
+                case nil: EmptyView()
+                }
+            }
+            .foregroundStyle(.white).lineLimit(1).fixedSize()
+            .padding(.horizontal, 8).frame(height: 27)
+            .background(.black.opacity(0.35), in: .rect(cornerRadius: 9)).background(.ultraThinMaterial, in: .rect(cornerRadius: 9))
+            .accessibilityElement(children: .ignore).accessibilityLabel(info.quality)
+        }
+    }
+
+    /// The coloured sheets on the left of the HDR10+ logo, each a little taller than the one before.
+    private struct Fan: View {
+        static let colors = [Color(red: 0.89, green: 0.26, blue: 0.2), Color(red: 0.95, green: 0.55, blue: 0.16), Color(red: 0.97, green: 0.8, blue: 0.25),
+                             Color(red: 0.35, green: 0.68, blue: 0.4), Color(red: 0.2, green: 0.56, blue: 0.72)]
+
+        var body: some View {
+            Canvas { context, size in
+                let step = size.width / 5
+                for (index, color) in Self.colors.enumerated() {
+                    let left = Double(index) * step, tall = size.height * (0.55 + 0.1125 * Double(index))
+                    var sheet = Path()
+                    sheet.move(to: CGPoint(x: left, y: (size.height - tall) / 2 + 1.2))
+                    sheet.addLine(to: CGPoint(x: left + step * 1.15, y: (size.height - tall) / 2))
+                    sheet.addLine(to: CGPoint(x: left + step * 1.15, y: (size.height + tall) / 2))
+                    sheet.addLine(to: CGPoint(x: left, y: (size.height + tall) / 2 - 1.2))
+                    sheet.closeSubpath()
+                    context.fill(sheet, with: .color(color))
+                }
+            }
+            .frame(width: 17, height: 14).alignmentGuide(.firstTextBaseline) { $0.height * 0.86 }
+        }
     }
 }

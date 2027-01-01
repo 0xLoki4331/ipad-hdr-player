@@ -37,12 +37,16 @@ The laptop has to be awake while you watch. Every video in every folder the acco
 
 ## Library
 
-- **Continue Watching** resumes with one tap, and offers the next episode once you finish one.
+- Home opens with what you were watching last, large. **Continue Watching** has the rest: it resumes with one tap, and
+  offers the next episode once you finish one.
+- A tag on each poster shows 4K and the HDR format of the file.
 - Files named like `Some.Show.S01E03.mkv` are grouped into shows and seasons; everything else is a movie.
 - On a show's page, tap an episode to read about it and tap it again to play.
 - Posters, logos, descriptions and episode names come from Cinemeta, the public database behind Stremio. The app sends
   it the titles it finds in your file names and nothing else. The cast of a show comes from
   [TVmaze](https://www.tvmaze.com), which gets the show's IMDb number. Everything found is kept on the iPad for use offline.
+- When an episode opens, [IntroDB](https://introdb.app) is asked where its intro and credits are. It gets the show's IMDb
+  number, the season and the episode.
 - Hold a poster to mark it as watched, or to pick the right film if the wrong one was found.
 
 ## Controls
@@ -50,6 +54,11 @@ The laptop has to be awake while you watch. Every video in every folder the acco
 - Swipe up or down on the **right** for brightness, on the **left** for volume.
 - Tap the **middle** to pause or play. Tap anywhere else for the controls.
 - A film in Dolby Vision, HDR10+, HDR10 or HLG shows which one for a few seconds as it starts.
+- Pinch out to fill the screen, pinch in to see the whole picture again.
+- Hold the time bar to see the film at your finger.
+- **Skip Intro** and **Skip Recap** appear when the file's chapters or IntroDB know them. Near the end of an episode the
+  next one is offered. It starts by itself, unless you close the card or choose Stop under "When it ends".
+- The language of the sound and of the subtitles is remembered for the next film.
 - Double-tap the right side to skip ahead, the left side to go back. Keep tapping to skip further.
 - **Switches button:** a Playback tab with speed, how far a skip goes and what happens when a film ends, and a
   Subtitles tab with font, size, position, brightness (separate for HDR and SDR) and delay.

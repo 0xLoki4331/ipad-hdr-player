@@ -11,6 +11,9 @@ struct PlayerScreen: View {
     /// Changes on every interaction, which restarts the auto-hide countdown.
     @State private var lastTouch = Date()
     @State private var panel: Panel?
+    @State private var isScrubbing = false
+    @State private var pinch = 1.0
+    @State private var screen = CGSize.zero
     @AppStorage(skipIntervalKey) private var interval = 10
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -18,8 +21,8 @@ struct PlayerScreen: View {
 
     var body: some View {
         ZStack {
-            Color.black
-            AetherPlayerSurface(engine: engine)
+            Color.black.onGeometryChange(for: CGSize.self) { $0.size } action: { screen = $0 }
+            AetherPlayerSurface(engine: engine).scaleEffect(zoom).animation(.smooth(duration: 0.3), value: zoom)
             SubtitleLayer(engine: engine, clock: engine.clock, delay: player.subtitleDelay,
                           lifted: controlsVisible && !isStyling, showsSample: isStyling)
             // Off the screen, because even at 2% its knob shows over a dark film. Not hidden or at zero
@@ -29,7 +32,7 @@ struct PlayerScreen: View {
             // Barely dims the picture behind the controls, but not while styling subtitles: their brightness has
             // to be judged against the real picture.
             Color.black.opacity(controlsVisible && !isStyling ? 0.12 : 0).allowsHitTesting(false)
-            TouchSurface(player: player, showsSkipBadge: !controlsVisible) { showControls = !controlsVisible; lastTouch = .now }
+            TouchSurface(player: player, showsSkipBadge: !controlsVisible, pinch: $pinch) { showControls = !controlsVisible; lastTouch = .now }
             if let message = player.failure ?? engineError {
                 ContentUnavailableView("Can't play this", systemImage: "exclamationmark.triangle",
                                        description: Text(message)).allowsHitTesting(false)
@@ -39,6 +42,11 @@ struct PlayerScreen: View {
                     .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.6)), removal: .identity))
             }
             controls.allowsHitTesting(controlsVisible)
+            if panel == nil, !isScrubbing {
+                Prompts(player: player, engine: engine, clock: engine.clock)
+                    .padding(.trailing, 65).padding(.bottom, controlsVisible ? 100 : 44)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
             if let panel {
                 panelLayer(panel).transition(grow(from: panel == .queue ? .topTrailing : .bottomTrailing))
             }
@@ -56,8 +64,9 @@ struct PlayerScreen: View {
         .defersSystemGestures(on: .vertical)   // so a brightness swipe does not pull down Control Center
         .task(id: lastTouch) {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled, engine.state == .playing { showControls = false }
+            if !Task.isCancelled, engine.state == .playing, !isScrubbing { showControls = false }
         }
+        .onChange(of: isScrubbing) { lastTouch = .now }
         .onChange(of: panel) { showControls = true; lastTouch = .now }
         .onChange(of: engine.state) { lastTouch = .now }
         .onChange(of: player.url) { panel = nil }
@@ -70,6 +79,16 @@ struct PlayerScreen: View {
         case .playing, .paused, .seeking: return false
         default: return true
         }
+    }
+
+    /// 1 shows the whole picture. The most crops just enough of it to leave no black bars.
+    /// ponytail: bars that are part of the picture itself stay; the engine can find those if it matters.
+    private var zoom: Double {
+        let width = Double(engine.sourceVideoWidth), height = Double(engine.sourceVideoHeight)
+        guard width > 0, height > 0, screen.width > 0, screen.height > 0 else { return 1 }
+        let ratio = (width / height) / (screen.width / screen.height)
+        let most = max(ratio, 1 / ratio)
+        return min(max((player.fillsScreen ? most : 1) * pinch, 1), most)
     }
 
     private var engineError: String? {
@@ -107,9 +126,7 @@ struct PlayerScreen: View {
                                  engine.state == .playing ? "pause.fill" : "play.fill", size: 24, motion: .replace) { player.togglePlay() }
                             icon("Forward \(interval) seconds", "goforward.\(interval)", motion: .forward) { player.skip(Double(interval)) }
                         }
-                        Scrubber(player: player, engine: engine, clock: engine.clock) { lastTouch = .now }
-                            .padding(.horizontal, 28).frame(height: 44)
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                        Scrubber(player: player, engine: engine, clock: engine.clock, isScrubbing: $isScrubbing)
                         pill {
                             icon("Settings", "switch.2") { panel = .playback }
                             icon("Audio and subtitles", "list.bullet") { panel = .tracks }
@@ -197,9 +214,13 @@ private struct Scrubber: View {
     let player: Player
     @ObservedObject var engine: AetherEngine
     @ObservedObject var clock: PlaybackClock
-    let touched: () -> Void
+    @Binding var isScrubbing: Bool
     @State private var target: Double?
     @GestureState private var dragging = false
+    /// The film at the finger.
+    @State private var picture: CGImage?
+    @State private var width = 0.0
+    @State private var line = CGRect.zero
 
     var body: some View {
         let time = min(target ?? clock.currentTime, end)
@@ -213,14 +234,39 @@ private struct Scrubber: View {
                     .frame(maxHeight: .infinity).contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
                         .updating($dragging) { _, state, _ in state = true }
-                        .onChanged { target = min(max($0.location.x / geo.size.width, 0), 1) * end; touched() })
+                        .onChanged { target = min(max($0.location.x / geo.size.width, 0), 1) * end })
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("scrubber")) } action: { line = $0 }
             Text("-" + timecode(end - time))
         }
         .font(.body.monospacedDigit())
+        .padding(.horizontal, 28).frame(height: 44)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .coordinateSpace(.named("scrubber"))
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+        .overlay(alignment: .bottomLeading) {
+            if dragging {
+                preview(time).offset(x: previewPlace(time), y: -58)
+                    .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
+            }
+        }
         .animation(.bouncy(duration: 0.3), value: dragging)
+        .task(id: dragging) {
+            guard dragging else { return }
+            picture = nil
+            var shown = -1.0
+            // One at a time, always for where the finger is by then.
+            while !Task.isCancelled {
+                if let target, abs(target - shown) >= 1 {
+                    shown = target
+                    if let found = await player.preview(at: target), !Task.isCancelled { picture = found }
+                }
+                try? await Task.sleep(for: .seconds(0.03))
+            }
+        }
         // Not onEnded: that is never called when the system cancels a drag, which would leave the bar stuck.
         .onChange(of: dragging) {
+            isScrubbing = dragging
             guard !dragging, let chosen = target else { return }
             Task {
                 await player.seek(to: chosen)
@@ -231,6 +277,27 @@ private struct Scrubber: View {
         .accessibilityLabel("Position")
         .accessibilityValue(timecode(time))
         .accessibilityAdjustableAction { player.skip($0 == .increment ? 10 : -10) }
+    }
+
+    private static let previewWidth = 264.0
+
+    /// Over the finger, but not past the ends of the bar.
+    private func previewPlace(_ time: Double) -> Double {
+        let middle = Double(line.minX) + Double(line.width) * time / end
+        return min(max(middle - Self.previewWidth / 2, 0), max(width - Self.previewWidth, 0))
+    }
+
+    private func preview(_ time: Double) -> some View {
+        VStack(spacing: 8) {
+            if let picture {
+                Image(decorative: picture, scale: 1).resizable().scaledToFit().frame(maxWidth: Self.previewWidth, maxHeight: 176)
+                    .clipShape(.rect(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.25)) }
+                    .shadow(color: .black.opacity(0.5), radius: 14)
+            }
+            Text(timecode(time)).font(.title3.bold().monospacedDigit()).shadow(color: .black.opacity(0.8), radius: 4)
+        }
+        .frame(width: Self.previewWidth).allowsHitTesting(false)
     }
 
     private var end: Double { max(engine.duration, 1) }

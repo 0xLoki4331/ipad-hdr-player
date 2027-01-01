@@ -33,11 +33,12 @@ struct FileInfo: Codable {
     /// Whether a picture could be taken from it.
     var hasStill: Bool
 
+    /// By width too: a wide film in 4K is only 1600 lines high.
+    var is4K: Bool { width >= 3000 || height >= 1600 }
+
     /// "4K · Dolby Vision"
     var quality: String {
-        // By width too: a wide film in 4K is only 1600 lines high.
-        let size = width >= 3000 || height >= 1600 ? "4K" : width >= 1200 || height >= 700 ? "HD" : "SD"
-        return [size, format].compactMap { $0 }.joined(separator: " · ")
+        [is4K ? "4K" : width >= 1200 || height >= 700 ? "HD" : "SD", format].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -77,7 +78,7 @@ final class Library: ObservableObject {
         }
         titles = found.values.map { title in
             var title = title
-            title.videos.sort { ($0.name.season ?? 0, $0.name.episode ?? 0) < ($1.name.season ?? 0, $1.name.episode ?? 0) }
+            title.videos.sort { $0.name.isBefore($1.name) }
             return title
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -86,6 +87,21 @@ final class Library: ObservableObject {
 
     func episode(_ video: Video, of title: Title) -> OnlineInfo.Episode? {
         online[title.id]?.episodes.first { $0.season == video.name.season && $0.number == video.name.episode }
+    }
+
+    /// An episode's show, and the episode after it.
+    func episode(at url: URL) -> Playing? {
+        for show in titles where show.isShow {
+            guard let now = show.videos.first(where: { $0.url == url }) else { continue }
+            return Playing(show: show, now: now, next: show.videos.first { now.name.isBefore($0.name) })
+        }
+        return nil
+    }
+
+    struct Playing {
+        let show: Title
+        let now: Video
+        let next: Video?
     }
 
     // MARK: Watched
@@ -157,6 +173,13 @@ final class Library: ObservableObject {
     var continueWatching: [Started] {
         titles.compactMap { title in upNext(title).map { Started(title: title, video: $0) } }
             .sorted { lastPlayed($0.title) > lastPlayed($1.title) }
+    }
+
+    /// For the top of Home: what you were watching, or else the newest thing you have not seen.
+    var featured: Started? {
+        if let started = continueWatching.first { return started }
+        let unseen = titles.filter { !$0.videos.allSatisfy { isWatched($0) } }
+        return (unseen.isEmpty ? titles : unseen).max { $0.added < $1.added }.map { Started(title: $0, video: $0.videos[0]) }
     }
 
     private func lastPlayed(_ title: Title) -> Date { title.videos.map { played($0) }.max() ?? .distantPast }
@@ -398,6 +421,25 @@ enum TVMaze {
         if status == 404 { return nil }
         guard status == 200 else { throw URLError(.badServerResponse) }
         return try JSONSerialization.jsonObject(with: data)
+    }
+}
+
+/// When the recap, the intro and the credits of an episode are, as timed by other viewers. No account.
+/// It gets the show's IMDb number and the number of the episode.
+enum IntroDB {
+    static func parts(_ id: String, _ video: VideoName) async throws -> [Marks.Part] {
+        guard let season = video.season, let episode = video.episode,
+              let url = URL(string: "https://api.introdb.app/segments?imdb_id=\(id)&season=\(season)&episode=\(episode)") else { return [] }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw URLError(.badServerResponse) }
+        // With a scene after the credits, they are not the end.
+        let hasMore = json["post_credits"] is [String: Any]
+        return [("recap", "Recap"), ("intro", "Intro"), ("outro", "Credits")].compactMap { key, name in
+            guard !(hasMore && name == "Credits"), let part = json[key] as? [String: Any],
+                  let start = part["start_sec"] as? Double, let end = part["end_sec"] as? Double else { return nil }
+            return .init(name: name, start: start, end: end)
+        }
     }
 }
 

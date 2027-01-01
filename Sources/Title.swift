@@ -11,6 +11,9 @@ struct VideoName: Hashable {
         if let season, let episode { return "Season \(season) · Episode \(episode)" }
         return year
     }
+
+    /// Whether the other is a later episode. Two versions of the same one are not.
+    func isBefore(_ other: VideoName) -> Bool { (season ?? 0, episode ?? 0) < (other.season ?? 0, other.episode ?? 0) }
 }
 
 /// Turns a release file name into something readable:

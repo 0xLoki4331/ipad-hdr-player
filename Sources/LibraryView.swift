@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The library, in four tabs. Home has what you were watching, then the shows and the films.
+/// The library, in four tabs. Home has one title large at the top, then what else you were watching, the shows and the films.
 struct LibraryView: View {
     @ObservedObject var player: Player
     @ObservedObject private var library = Library.shared
@@ -16,25 +16,24 @@ struct LibraryView: View {
 
     var body: some View {
         TabView(selection: $place) {
-            Tab("Home", systemImage: "play", value: Place.home) { page("Home", isEmpty: library.titles.isEmpty) { shelves } }
+            Tab("Home", systemImage: "play", value: Place.home) { Pages(player: player) { home } }
             ForEach([Place.shows, .films], id: \.self) { shelf in
                 Tab(shelf.rawValue, systemImage: shelf == .shows ? "tv" : "film", value: shelf) {
                     let found = titles(on: shelf)
-                    page(shelf.rawValue, isEmpty: found.isEmpty) { PosterGrid(titles: found) }
+                    Pages(player: player) { page(shelf.rawValue, isEmpty: found.isEmpty) { PosterGrid(titles: found) } }
                 }
             }
             Tab("Search", systemImage: "magnifyingglass", value: Place.search) {
                 let found = library.titles.filter {
                     query.isEmpty || $0.name.localizedStandardContains(query) || library.name($0).localizedStandardContains(query)
                 }
-                NavigationStack {
+                Pages(player: player) {
                     ScrollView { PosterGrid(titles: found) }
                         .overlay { if found.isEmpty && !query.isEmpty { ContentUnavailableView.search(text: query) } }
                         .background(.black)
                         .navigationTitle("Search")
-                        .navigationDestination(for: Title.self) { TitlePage(player: player, opened: $0) }
                         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Shows and movies")
-                }.environment(\.horizontalSizeClass, .regular)
+                }
             }
         }
         // iPadOS puts the glass bar at the bottom only in a narrow window, so the bar is told it is in one. The pages are not.
@@ -76,33 +75,48 @@ struct LibraryView: View {
         }
     }
 
-    private func page(_ name: String, isEmpty: Bool, @ViewBuilder _ content: @escaping () -> some View) -> some View {
-        NavigationStack {
-            ScrollView { content() }
-                .overlay {
-                    if isEmpty {
-                        ContentUnavailableView("No videos yet", systemImage: "film.stack", description: Text(
-                            "Copy videos into On My iPad › HDR Player in the Files app, or play them from your laptop with the laptop button."))
-                    }
+    private func page(_ name: String, isEmpty: Bool, @ViewBuilder _ content: () -> some View) -> some View {
+        ScrollView(content: content)
+            .overlay {
+                if isEmpty {
+                    ContentUnavailableView("No videos yet", systemImage: "film.stack", description: Text(
+                        "Copy videos into On My iPad › HDR Player in the Files app, or play them from your laptop with the laptop button."))
                 }
-                .background(.black)
-                .navigationTitle(name)
-                .navigationDestination(for: Title.self) { TitlePage(player: player, opened: $0) }
-                .refreshable { library.refresh(); await Laptop.shared.look() }
-                .toolbar {
-                    Menu("Sort", systemImage: "line.3.horizontal.decrease") {
-                        Picker("Sort", selection: $sort) { ForEach(LibrarySort.allCases, id: \.self) { Text($0.rawValue) } }
-                    }
-                    Button("Laptop", systemImage: "laptopcomputer") { showsLaptop = true }
-                    Button("Open URL", systemImage: "link") { askingURL = true }
-                    Button("Open File", systemImage: "folder") { importing = true }
+            }
+            .background(.black)
+            .navigationTitle(name)
+            .refreshable { library.refresh(); await Laptop.shared.look() }
+            .toolbar {
+                Menu("Sort", systemImage: "line.3.horizontal.decrease") {
+                    Picker("Sort", selection: $sort) { ForEach(LibrarySort.allCases, id: \.self) { Text($0.rawValue) } }
                 }
-        }.environment(\.horizontalSizeClass, .regular)
+                Button("Laptop", systemImage: "laptopcomputer") { showsLaptop = true }
+                Button("Open URL", systemImage: "link") { askingURL = true }
+                Button("Open File", systemImage: "folder") { importing = true }
+            }
+    }
+
+    private var home: some View {
+        let featured = library.featured
+        return GeometryReader { geo in
+            page("Home", isEmpty: featured == nil) {
+                VStack(spacing: 0) {
+                    if let featured {
+                        Banner(player: player, title: featured.title, video: featured.video, height: (geo.size.height + geo.safeAreaInsets.top) * 0.62)
+                    }
+                    shelves
+                }
+            }
+            .ignoresSafeArea(edges: featured == nil ? [] : .top)   // the artwork goes up to the edge, behind the buttons
+        }
+        .background(.black)
+        .navigationBarTitleDisplayMode(featured == nil ? .automatic : .inline)
+        .toolbar(removing: featured == nil ? nil : .title)
     }
 
     private var shelves: some View {
         LazyVStack(alignment: .leading, spacing: 30) {
-            let started = library.continueWatching
+            let started = library.continueWatching.dropFirst()   // that one is the banner
             if !started.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Continue Watching").font(.title3.bold()).accessibilityAddTraits(.isHeader).padding(.horizontal, 32)
@@ -143,6 +157,81 @@ struct LibraryView: View {
 enum LibrarySort: String, CaseIterable { case name = "Name", added = "Recently Added" }
 
 private enum Place: String { case home = "Home", shows = "TV Shows", films = "Movies", search = "Search" }
+
+/// What a tab shows, and the pages that open from it. A poster grows into its page and shrinks back.
+private struct Pages<Content: View>: View {
+    let player: Player
+    @ViewBuilder let content: Content
+    /// One for each tab, since a poster can be in several of them.
+    @Namespace private var posters
+
+    var body: some View {
+        NavigationStack {
+            content
+                .navigationDestination(for: Title.self) { title in
+                    TitlePage(player: player, opened: title).navigationTransition(.zoom(sourceID: title.id, in: posters))
+                }
+                .navigationDestination(for: Banner.Details.self) { TitlePage(player: player, opened: $0.title) }
+        }
+        .environment(\.posters, posters)
+        .environment(\.horizontalSizeClass, .regular)
+    }
+}
+
+private extension EnvironmentValues { @Entry var posters: Namespace.ID? = nil }
+
+private struct PosterSource: ViewModifier {
+    let title: Title
+    @Environment(\.posters) private var posters
+
+    func body(content: Content) -> some View {
+        if let posters {
+            content.matchedTransitionSource(id: title.id, in: posters) { $0.clipShape(RoundedRectangle(cornerRadius: 14)) }
+        } else { content }
+    }
+}
+
+/// One title across the top of Home, with its artwork fading into the page.
+private struct Banner: View {
+    /// Opens the page without a poster to grow from.
+    struct Details: Hashable { let title: Title }
+    let player: Player
+    let title: Title
+    let video: Video
+    let height: Double
+    @ObservedObject private var library = Library.shared
+
+    var body: some View {
+        let online = library.online[title.id]
+        let isStarted = library.upNext(title) != nil
+        VStack(alignment: .leading, spacing: 12) {
+            Group {
+                Text(isStarted ? "Continue Watching" : "Recently Added").font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
+                Logo(url: online?.logo, name: library.name(title))
+                Text(line(online)).font(.callout).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+            }.shadow(color: .black.opacity(0.35), radius: 6)
+            GlassEffectContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    PlayButton(player: player, video: video)
+                    NavigationLink(value: Details(title: title)) {
+                        Text("Details").fontWeight(.medium).frame(width: 96, height: 46).contentShape(Capsule())
+                    }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
+                }
+            }.padding(.top, 4)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
+        .background(alignment: .top) { Backdrop(online: online, still: library.still(video.url), height: height * 1.2) }
+        .padding(.bottom, 16)
+        .modifier(Informed(title: title, file: video.url))
+    }
+
+    private func line(_ online: OnlineInfo?) -> String {
+        let place = title.isShow ? "S\(video.name.season ?? 1) E\(video.name.episode ?? 1)" : online?.year ?? title.year
+        let what = title.isShow ? library.episode(video, of: title)?.name : online?.genres.prefix(3).joined(separator: ", ")
+        return [place, what, library.timeLeft(video)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "   ")
+    }
+}
 
 private struct PosterGrid: View {
     let titles: [Title]
@@ -264,14 +353,15 @@ struct PosterCard: View {
     var body: some View {
         let first = title.videos[0]
         let isWatched = title.videos.allSatisfy { library.isWatched($0) }
-        let detail = title.isShow ? "\(title.videos.count) episode\(title.videos.count == 1 ? "" : "s")"
-            : library.info[first.url.lastPathComponent]?.quality ?? title.year ?? " "
+        let detail = title.isShow ? "\(title.videos.count) episode\(title.videos.count == 1 ? "" : "s")" : library.online[title.id]?.year ?? title.year ?? " "
         NavigationLink(value: title) {
             VStack(alignment: .leading, spacing: 2) {
                 Picture(library.online[title.id]?.poster, library.still(first.url))
                     .aspectRatio(2 / 3, contentMode: .fit)
                     .overlay(alignment: .topTrailing) { if isWatched { WatchedMark().padding(8) } }
+                    .overlay(alignment: .bottomLeading) { if let info = library.info[first.url.lastPathComponent] { FormatTag(info: info).padding(8) } }
                     .clipShape(.rect(cornerRadius: 14))
+                    .modifier(PosterSource(title: title))
                     .padding(.bottom, 7)
                 Text(library.name(title)).font(.subheadline.weight(.semibold))
                 Text(detail).font(.footnote).foregroundStyle(.secondary)

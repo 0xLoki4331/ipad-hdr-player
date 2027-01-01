@@ -39,14 +39,15 @@ enum Log {
 
 /// What happens when a film ends.
 enum PlayMode: String, CaseIterable {
-    case once = "Play Once", playlist = "Playlist", repeatOne = "Repeat"
+    case nextEpisode = "Next Episode", playlist = "Playlist", repeatOne = "Repeat", once = "Play Once"
     static let key = "playMode"
 
     var label: String {
         switch self {
-        case .once: return "Stop"
-        case .playlist: return "Play next"
+        case .nextEpisode: return "Next episode"
+        case .playlist: return "Next in the list"
         case .repeatOne: return "Repeat"
+        case .once: return "Stop"
         }
     }
 }
@@ -69,6 +70,16 @@ final class Player: ObservableObject {
     @Published private(set) var usesDolbyVision = true
     /// Where the seek in progress is going, so quick repeated skips add up.
     private var seekTarget: Double?
+    /// The film is cropped to cover the whole screen. Kept from episode to episode.
+    @Published var fillsScreen = false
+    /// When the film is an episode of a show in the library.
+    @Published private(set) var episode: Library.Playing?
+    @Published private(set) var marks = Marks()
+    /// The next episode was turned down.
+    @Published var staysHere = false
+    private var online: [Marks.Part] = []
+    /// For the picture over the time bar.
+    private var frames: FrameExtractor?
     private var holdsScope = false
     /// The film playing, if it is on the laptop.
     private var source: SharedSource?
@@ -92,6 +103,10 @@ final class Player: ObservableObject {
         engine.$state.removeDuplicates().filter { $0 == .ended }.receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.filmEnded()
         }.store(in: &subscriptions)
+        // The chapters and the length come in separately, some time into the load.
+        engine.$mediaChapters.combineLatest(engine.$duration).receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.findMarks()
+        }.store(in: &subscriptions)
         // Every load and audio change makes a new item, which starts with the system's own setting.
         engine.$currentAVPlayerItem.sink { Self.applySpatialAudio(to: $0) }.store(in: &subscriptions)
         engine.$hasFirstFrameReadyForDisplay.removeDuplicates().filter { $0 }.sink { [engine] _ in
@@ -100,7 +115,9 @@ final class Player: ObservableObject {
     }
 
     func open(_ newURL: URL, fromStart: Bool = false) {
+        let fills = fillsScreen
         close()
+        fillsScreen = fills
         // Held until close(), not just for the load: the engine can reopen the file mid-session.
         holdsScope = newURL.startAccessingSecurityScopedResource()
         url = newURL
@@ -109,6 +126,28 @@ final class Player: ObservableObject {
         playlist = library.contains(newURL) ? library : [newURL]
         let saved = UserDefaults.standard.double(forKey: Library.positionKey(newURL))
         load(from: saved > 0 && !fromStart ? saved : nil)
+        episode = Library.shared.episode(at: newURL)
+        if let episode, let id = Library.shared.online[episode.show.id]?.id {
+            Task {
+                // Without an answer there is just no button.
+                guard let found = try? await IntroDB.parts(id, episode.now.name), url == newURL else { return }
+                online = found
+                findMarks()
+            }
+        }
+    }
+
+    private func findMarks() {
+        let duration = engine.duration
+        let chapters = engine.mediaChapters.map { Marks.Part(name: $0.name, start: $0.startSeconds, end: $0.startSeconds + $0.durationSeconds) }
+        let found = episode == nil || duration <= 0 ? Marks() : Marks(chapters: chapters, online: online, duration: duration)
+        if found != marks { marks = found }
+    }
+
+    func playNext() {
+        guard let episode, let next = episode.next else { return }
+        open(next.url)
+        Library.shared.setWatched(true, episode.now)   // after open(), which stores how far it was watched
     }
 
     func close() {
@@ -122,8 +161,22 @@ final class Player: ObservableObject {
             Task { Log.write("[app] laptop: read at \(Int(await source.speed)) MB/s"); source.close() }
         }
         source = nil
+        if let frames { Task { await frames.shutdown() } }
+        frames = nil
+        episode = nil
+        online = []
+        marks = Marks()
+        staysHere = false
+        fillsScreen = false
         self.url = nil
         failure = nil
+    }
+
+    /// The picture at a place in the film, or just before it.
+    func preview(at seconds: Double) async -> CGImage? {
+        if frames == nil, let url { frames = url.isFileURL ? FrameExtractor(url: url) : engine.makeFrameExtractor() }
+        // Some files do not start at 0.
+        return await frames?.thumbnail(at: max(seconds + engine.clock.sourceTime - engine.clock.currentTime, 0), maxWidth: 512)
     }
 
     func togglePlay() {
@@ -134,8 +187,32 @@ final class Player: ObservableObject {
     /// The language is remembered, so the next episode starts with the same subtitles. nil is off.
     func selectSubtitle(_ track: TrackInfo?) {
         if let track { engine.selectSubtitleTrack(index: track.id) } else { engine.clearSubtitle() }
-        UserDefaults.standard.set(track?.language, forKey: Self.subtitleLanguageKey)
+        UserDefaults.standard.set(track.map { Self.language($0) ?? "und" }, forKey: Self.subtitleLanguageKey)
+        UserDefaults.standard.set(track?.isHearingImpaired, forKey: Self.subtitleSDHKey)
+        UserDefaults.standard.set(track?.isForced, forKey: Self.subtitleForcedKey)
     }
+
+    /// The engine finds the language again. This finds the same kind of track in it, and a track that does not say its language.
+    private func restoreSubtitle() {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: Self.subtitleLanguageKey) != nil else { return }
+        func isSameKind(_ track: TrackInfo) -> Bool {
+            track.isHearingImpaired == defaults.bool(forKey: Self.subtitleSDHKey) && track.isForced == defaults.bool(forKey: Self.subtitleForcedKey)
+        }
+        let active = engine.subtitleTracks.first { $0.id == engine.activeSubtitleTrackIndex }
+        if let active, isSameKind(active) { return }
+        let wanted = engine.subtitleTracks.first { Self.language($0) == active.flatMap(Self.language) && isSameKind($0) && !$0.isCommentary }
+        if let wanted { engine.selectSubtitleTrack(index: wanted.id) }
+    }
+
+    /// Remembered like that of the subtitles.
+    func selectAudio(_ track: TrackInfo) {
+        setMuted(false)
+        if track.id != engine.activeAudioTrackIndex { engine.selectAudioTrack(index: track.id) }
+        if let language = Self.language(track) { UserDefaults.standard.set(language, forKey: Self.audioLanguageKey) }
+    }
+
+    nonisolated private static func language(_ track: TrackInfo) -> String? { track.language.flatMap { ["", "und"].contains($0) ? nil : $0 } }
 
     func setMuted(_ muted: Bool) {
         isMuted = muted
@@ -168,10 +245,15 @@ final class Player: ObservableObject {
     }
 
     private func filmEnded() {
-        switch UserDefaults.standard.string(forKey: PlayMode.key).flatMap(PlayMode.init) ?? .once {
+        // The next episode may have been started since.
+        guard engine.state == .ended else { return }
+        switch UserDefaults.standard.string(forKey: PlayMode.key).flatMap(PlayMode.init) ?? .nextEpisode {
         case .once: break
         case .repeatOne: load(from: nil)
+        case .nextEpisode: if !staysHere { playNext() }
         case .playlist:
+            if staysHere { return }
+            if episode?.next != nil { playNext(); return }
             guard let url, let index = playlist.firstIndex(of: url), index + 1 < playlist.count else { return }
             open(playlist[index + 1])
         }
@@ -242,8 +324,12 @@ final class Player: ObservableObject {
         Task {
             do {
                 var options = LoadOptions()
+                options.generatesBackgroundScrubPreviews = false   // preview(at:) makes its own
                 if let language = UserDefaults.standard.string(forKey: Self.subtitleLanguageKey) {
                     options.preferredSubtitleLanguages = [language]
+                }
+                if let language = UserDefaults.standard.string(forKey: Self.audioLanguageKey) {
+                    options.preferredAudioLanguages = [language]
                 }
                 if target.scheme == "smb", source == nil {
                     isConnecting = true
@@ -254,7 +340,9 @@ final class Player: ObservableObject {
                 }
                 let media = source.map { MediaSource.custom($0.reader()) } ?? .url(target)
                 try await engine.load(source: media, startPosition: start, options: options)
+                guard url == target else { return }
                 if speed != 1 { engine.setRate(Float(speed)) }
+                restoreSubtitle()
             } catch is CancellationError {
                 // A newer load replaced this one.
             } catch {
@@ -267,7 +355,7 @@ final class Player: ObservableObject {
     private func savePosition() {
         let time = engine.clock.currentTime
         guard let url, engine.duration > 0 else { return }
-        let finished = engine.state == .ended || time > engine.duration * 0.95
+        let finished = engine.state == .ended || time > engine.duration * 0.95 || time >= marks.credits ?? .infinity
         // Time is still 0 while loading, and a brief look should not undo what is stored.
         guard finished || time > 60 else { return }
         UserDefaults.standard.set(finished ? 0 : time, forKey: Library.positionKey(url))
@@ -275,4 +363,7 @@ final class Player: ObservableObject {
     }
 
     private static let subtitleLanguageKey = "subtitleLanguage"
+    private static let subtitleSDHKey = "subtitleSDH"
+    private static let subtitleForcedKey = "subtitleForced"
+    private static let audioLanguageKey = "audioLanguage"
 }

@@ -30,10 +30,7 @@ struct TracksPanel: View {
                 SectionHeader("Audio")
                 row("Off", nil, spoken: "Audio off", isOn: player.isMuted) { player.setMuted(true) }
                 ForEach(engine.audioTracks) { track in
-                    row(name(track), audioDetail(track), isOn: !player.isMuted && track.id == engine.activeAudioTrackIndex) {
-                        player.setMuted(false)
-                        if track.id != engine.activeAudioTrackIndex { engine.selectAudioTrack(index: track.id) }
-                    }
+                    row(name(track), audioDetail(track), isOn: !player.isMuted && track.id == engine.activeAudioTrackIndex) { player.selectAudio(track) }
                 }
                 SectionHeader("Subtitles")
                 row("Off", nil, spoken: "Subtitles off", isOn: engine.activeSubtitleTrackIndex == nil) { player.selectSubtitle(nil) }
@@ -113,7 +110,7 @@ struct SettingsPanel: View {
     @ObservedObject var player: Player
     @ObservedObject var engine: AetherEngine
     @Binding var page: Panel?
-    @AppStorage(PlayMode.key) private var mode = PlayMode.once
+    @AppStorage(PlayMode.key) private var mode = PlayMode.nextEpisode
     @AppStorage(skipIntervalKey) private var interval = 10
     @AppStorage(Player.spatialAudioKey) private var spatialAudio = true
     @AppStorage(SubtitleStyle.sizeKey) private var size = SubtitleStyle.sizeDefault
@@ -158,9 +155,13 @@ struct SettingsPanel: View {
                     down: { player.setSpeed(player.speed - 0.25) }, up: { player.setSpeed(player.speed + 0.25) })
         }
         row("Skip", "arrow.clockwise") { intervals }
-        heading("When it ends")
-        Picker("When it ends", selection: $mode) { ForEach(PlayMode.allCases, id: \.self) { Text($0.label) } }
-            .pickerStyle(.segmented).padding(.vertical, 6)
+        row("When it ends", "forward.end") {
+            Picker("When it ends", selection: $mode) { ForEach(PlayMode.allCases, id: \.self) { Text($0.label) } }
+                .pickerStyle(.menu).labelsHidden().tint(accent).fixedSize()
+        }
+        row("Fill the screen", "arrow.up.left.and.arrow.down.right", note: "Cuts off the edges. Or pinch.") {
+            Toggle("Fill the screen", isOn: $player.fillsScreen).labelsHidden().tint(accent)
+        }
         if hasSpatialAudio {
             heading("Sound")
             row("Spatial Audio", "person.spatialaudio.fill", note: "For surround sound") {

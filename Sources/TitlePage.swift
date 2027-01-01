@@ -7,7 +7,6 @@ struct TitlePage: View {
     let opened: Title
     @ObservedObject private var library = Library.shared
     @ObservedObject private var laptop = Laptop.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     /// The episode tapped. Until then, and after watching something, it is the one to watch next.
     @State private var chosen: Video?
@@ -44,7 +43,7 @@ struct TitlePage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)   // a film has nothing else as wide as the screen
                 .padding(.bottom, 40)
-                .background(alignment: .top) { backdrop(height: back) }
+                .background(alignment: .top) { Backdrop(online: online, still: library.still(title.videos[0].url), height: back) }
             }
             .ignoresSafeArea(edges: .top)
             .scrollIndicators(.hidden)
@@ -76,41 +75,6 @@ struct TitlePage: View {
         .onChange(of: library.isWatching) { if !library.isWatching { chosen = nil } }
         .task(id: online?.id) { await library.loadPeople(title) }
         .modifier(Informed(title: title, file: shown.url))
-    }
-
-    // MARK: Behind
-
-    /// Comes in blurred and sharpens, goes up slower than the page, and grows when the page is pulled down.
-    /// The fade belongs to the page and not to the picture, so the text stays on black wherever the picture is.
-    private func backdrop(height: Double) -> some View {
-        let moves = !reduceMotion
-        return ZStack {
-            if let preview = online?.backgroundPreview { Picture(preview).blur(radius: 24, opaque: true) }
-            Picture(online?.background, library.still(title.videos[0].url), empty: .clear)
-        }
-        .overlay {
-            LinearGradient(stops: [.init(color: .black.opacity(0.75), location: 0), .init(color: .black.opacity(0.45), location: 0.35),
-                                   .init(color: .clear, location: 0.7)], startPoint: .leading, endPoint: .trailing)
-        }
-        .frame(height: height).clipped()
-        .visualEffect { content, geo in
-            let y = geo.frame(in: .scrollView(axis: .vertical)).minY
-            return content
-                .scaleEffect(moves && y > 0 ? 1 + y / geo.size.height : 1, anchor: .bottom)
-                .offset(y: moves && y < 0 ? -y * 0.5 : 0)
-        }
-        .mask {
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(stops: Self.fade, startPoint: .top, endPoint: .bottom).frame(height: height * 0.7)
-            }.padding(.top, -1000)   // room for the picture to grow into
-        }
-    }
-
-    /// Slow at both ends: a straight fade shows where it starts and where it stops.
-    private static let fade: [Gradient.Stop] = (0...12).map { step -> Gradient.Stop in
-        let x = Double(step) / 12
-        return .init(color: .black.opacity(1 - x * x * (3 - 2 * x)), location: x)
     }
 
     // MARK: In front
@@ -152,21 +116,7 @@ struct TitlePage: View {
         let isWatched = library.isWatched(video)
         return GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
-                Button { player.open(video.url) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "play.fill").font(.footnote)
-                        Text(position > 0 ? "Resume" : "Play").bold()
-                        if position > 0 { Text(timecode(position)).monospacedDigit() }
-                    }
-                    .foregroundStyle(.black).lineLimit(1).frame(width: 220, height: 46)
-                    // White as far as it has been watched.
-                    .background {
-                        Color(white: 0.7).overlay {
-                            Color.white.scaleEffect(x: library.progress(video) ?? 1, anchor: .leading).animation(.smooth, value: video)
-                        }
-                    }
-                    .clipShape(.capsule)
-                }.buttonStyle(CardStyle())
+                PlayButton(player: player, video: video)
                 if let trailer = online?.trailer, let url = URL(string: "https://www.youtube.com/watch?v=\(trailer)") {
                     Button { openURL(url) } label: { Text("Trailer").fontWeight(.medium).frame(width: 96, height: 46) }
                         .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
@@ -300,6 +250,71 @@ struct TitlePage: View {
             line([info.map { Int64($0.size).formatted(.byteCount(style: .file)) }, info.map { "\($0.width) × \($0.height)" }, info?.format])
             if online?.people?.isEmpty == false { Text("Cast from TVmaze") }
         }.font(.footnote).foregroundStyle(.secondary).padding(.horizontal, margin)
+    }
+}
+
+/// The artwork behind a page. Comes in blurred and sharpens, goes up slower than the page, and grows when the page is pulled down.
+/// The fade belongs to the page and not to the picture, so the text stays on black wherever the picture is.
+struct Backdrop: View {
+    let online: OnlineInfo?
+    let still: URL?
+    let height: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let moves = !reduceMotion
+        ZStack {
+            if let preview = online?.backgroundPreview { Picture(preview).blur(radius: 24, opaque: true) }
+            Picture(online?.background, still, empty: .clear)
+        }
+        .overlay {
+            LinearGradient(stops: [.init(color: .black.opacity(0.75), location: 0), .init(color: .black.opacity(0.45), location: 0.35),
+                                   .init(color: .clear, location: 0.7)], startPoint: .leading, endPoint: .trailing)
+        }
+        .frame(height: height).clipped()
+        .visualEffect { content, geo in
+            let y = geo.frame(in: .scrollView(axis: .vertical)).minY
+            return content
+                .scaleEffect(moves && y > 0 ? 1 + y / geo.size.height : 1, anchor: .bottom)
+                .offset(y: moves && y < 0 ? -y * 0.5 : 0)
+        }
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(stops: Self.fade, startPoint: .top, endPoint: .bottom).frame(height: height * 0.7)
+            }.padding(.top, -1000)   // room for the picture to grow into
+        }
+    }
+
+    /// Slow at both ends: a straight fade shows where it starts and where it stops.
+    private static let fade: [Gradient.Stop] = (0...12).map { step -> Gradient.Stop in
+        let x = Double(step) / 12
+        return .init(color: .black.opacity(1 - x * x * (3 - 2 * x)), location: x)
+    }
+}
+
+/// "Resume 12:30", white as far as it has been watched.
+struct PlayButton: View {
+    let player: Player
+    let video: Video
+    @ObservedObject private var library = Library.shared
+
+    var body: some View {
+        let position = library.position(video)
+        Button { player.open(video.url) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "play.fill").font(.footnote)
+                Text(position > 0 ? "Resume" : "Play").bold()
+                if position > 0 { Text(timecode(position)).monospacedDigit() }
+            }
+            .foregroundStyle(.black).lineLimit(1).frame(width: 220, height: 46)
+            .background {
+                Color(white: 0.7).overlay {
+                    Color.white.scaleEffect(x: library.progress(video) ?? 1, anchor: .leading).animation(.smooth, value: video)
+                }
+            }
+            .clipShape(.capsule)
+        }.buttonStyle(CardStyle())
     }
 }
 
