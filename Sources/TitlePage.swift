@@ -33,6 +33,7 @@ struct TitlePage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     about
+                        .fixedSize(horizontal: false, vertical: true)   // or the story is cut short to fit the height below
                         .frame(maxWidth: isWide ? geo.size.width * 0.5 : .infinity, alignment: .leading)
                         .padding(.horizontal, margin).padding(.top, top + 8)
                         .frame(minHeight: front, alignment: .bottomLeading)
@@ -40,6 +41,7 @@ struct TitlePage: View {
                     cast
                     file
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)   // a film has nothing else as wide as the screen
                 .padding(.bottom, 40)
                 .background(alignment: .top) { backdrop(height: back) }
             }
@@ -65,7 +67,7 @@ struct TitlePage: View {
                         }
                     }
                     Button("Change Poster and Info", systemImage: "photo") { choosing = true }
-                }
+                }.tint(.white)
             }
         }
         .toolbarVisibility(.hidden, for: .tabBar)
@@ -78,6 +80,7 @@ struct TitlePage: View {
     // MARK: Behind
 
     /// Comes in blurred and sharpens, goes up slower than the page, and grows when the page is pulled down.
+    /// The fade belongs to the page and not to the picture, so the text stays on black wherever the picture is.
     private func backdrop(height: Double) -> some View {
         let moves = !reduceMotion
         return ZStack {
@@ -88,15 +91,25 @@ struct TitlePage: View {
             LinearGradient(stops: [.init(color: .black.opacity(0.75), location: 0), .init(color: .black.opacity(0.45), location: 0.35),
                                    .init(color: .clear, location: 0.7)], startPoint: .leading, endPoint: .trailing)
         }
-        .overlay { LinearGradient(colors: [.clear, .black], startPoint: .init(x: 0.5, y: 0.45), endPoint: .bottom) }
         .frame(height: height).clipped()
         .visualEffect { content, geo in
             let y = geo.frame(in: .scrollView(axis: .vertical)).minY
             return content
                 .scaleEffect(moves && y > 0 ? 1 + y / geo.size.height : 1, anchor: .bottom)
                 .offset(y: moves && y < 0 ? -y * 0.5 : 0)
-                .opacity(y < 0 ? max(1 + y / (geo.size.height * 0.8), 0) : 1)
         }
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(stops: Self.fade, startPoint: .top, endPoint: .bottom).frame(height: height * 0.7)
+            }.padding(.top, -1000)   // room for the picture to grow into
+        }
+    }
+
+    /// Slow at both ends: a straight fade shows where it starts and where it stops.
+    private static let fade: [Gradient.Stop] = (0...12).map { step -> Gradient.Stop in
+        let x = Double(step) / 12
+        return .init(color: .black.opacity(1 - x * x * (3 - 2 * x)), location: x)
     }
 
     // MARK: In front
