@@ -22,7 +22,18 @@ Reinstalling over the top with the same Apple ID keeps your videos; deleting the
 
 - iTunes › iPad › File Sharing › HDR Player, or
 - Files app: On My iPad › HDR Player, or Open File to play from a USB drive without copying, or
-- Open URL, streaming from the PC over Wi-Fi.
+- The **laptop button**, which plays from a folder a Windows PC shares, without copying (below), or
+- Open URL, streaming from a web server on the home network.
+
+## Play from a Windows laptop
+
+1. Share the folder with your films in Windows, read-only. An account made just for the iPad is safer than your own,
+   and it needs a password: a PIN does not work over the network.
+2. Set the Wi-Fi to **Private** in Windows, and turn on **File and printer sharing** for private networks.
+3. In the app, tap the laptop button and enter the laptop's IP address and that account.
+
+The films join the library. The app only reads them, over SMB 2.1, and keeps the password in the iPad's Keychain.
+The laptop has to be awake while you watch. Every video in every folder the account can open is included.
 
 ## Library
 

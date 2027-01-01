@@ -33,7 +33,7 @@ struct PlayerScreen: View {
             if let message = player.failure ?? engineError {
                 ContentUnavailableView("Can't play this", systemImage: "exclamationmark.triangle",
                                        description: Text(message)).allowsHitTesting(false)
-            } else if isWaiting {
+            } else if isWaiting || player.isConnecting {
                 ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
                     // A skip lands well before this, and should not flash a spinner.
                     .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.6)), removal: .identity))

@@ -1,0 +1,16 @@
+name: Check shared folders
+on:
+  push:
+    branches: [main]
+    paths: [Engine/Sources/Engine/Shares.swift, Tests/Shares/**, .github/workflows/shares.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash Tests/Shares/run.sh

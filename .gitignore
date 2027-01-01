@@ -2,3 +2,5 @@ build/
 *.xcodeproj/
 *.ipa
 Payload/
+.build/
+Tests/Shares/Sources/Check/Shares.swift

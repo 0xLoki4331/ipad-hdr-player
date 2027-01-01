@@ -70,6 +70,9 @@ final class Player: ObservableObject {
     /// Where the seek in progress is going, so quick repeated skips add up.
     private var seekTarget: Double?
     private var holdsScope = false
+    /// The film playing, if it is on the laptop.
+    private var source: SharedSource?
+    @Published private(set) var isConnecting = false
     private var wasBackgrounded = false
     private var subscriptions = Set<AnyCancellable>()
 
@@ -115,6 +118,10 @@ final class Player: ObservableObject {
         engine.stop()
         if holdsScope { url.stopAccessingSecurityScopedResource() }
         holdsScope = false
+        if let source {
+            Task { Log.write("[app] laptop: read at \(Int(await source.speed)) MB/s"); source.close() }
+        }
+        source = nil
         self.url = nil
         failure = nil
     }
@@ -170,12 +177,15 @@ final class Player: ObservableObject {
         }
     }
 
+    /// In the app's folder and on the laptop. A film that is in both plays from the iPad.
     static func libraryFiles() -> [URL] {
         let all = FileManager.default.enumerator(
             at: .documentsDirectory, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles)
-        return (all?.allObjects as? [URL] ?? [])
+        let here = (all?.allObjects as? [URL] ?? [])
             .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
             .filter { !["txt", "srt", "nfo", "jpg", "png"].contains($0.pathExtension.lowercased()) }
+        let names = Set(here.map(\.lastPathComponent))
+        return (here + Laptop.shared.files.keys.filter { !names.contains($0.lastPathComponent) })
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
@@ -235,7 +245,15 @@ final class Player: ObservableObject {
                 if let language = UserDefaults.standard.string(forKey: Self.subtitleLanguageKey) {
                     options.preferredSubtitleLanguages = [language]
                 }
-                try await engine.load(url: target, startPosition: start, options: options)
+                if target.scheme == "smb", source == nil {
+                    isConnecting = true
+                    defer { isConnecting = false }
+                    let opened = try await Laptop.shared.open(target)
+                    guard url == target, source == nil else { opened.close(); return }   // closed in the meantime
+                    source = opened
+                }
+                let media = source.map { MediaSource.custom($0.reader()) } ?? .url(target)
+                try await engine.load(source: media, startPosition: start, options: options)
                 if speed != 1 { engine.setRate(Float(speed)) }
             } catch is CancellationError {
                 // A newer load replaced this one.

@@ -2,7 +2,7 @@ import CryptoKit
 import Engine
 import SwiftUI
 
-/// One file in the app's folder.
+/// One file in the app's folder, or on the laptop.
 struct Video: Identifiable, Hashable {
     let url: URL
     let name: VideoName
@@ -68,7 +68,8 @@ final class Library: ObservableObject {
         var found: [String: Title] = [:]
         for url in Player.libraryFiles() {
             let name = displayTitle(url.lastPathComponent)
-            let added = (try? url.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate ?? .distantPast
+            let added = Laptop.shared.files[url]?.added
+                ?? (try? url.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate ?? .distantPast
             let isShow = name.season != nil
             let id = (isShow ? "show " : "film ") + name.title.lowercased() + " " + (name.year ?? "")
             found[id, default: Title(id: id, name: name.title, year: name.year, isShow: isShow, videos: [])]
@@ -171,7 +172,10 @@ final class Library: ObservableObject {
     /// Reads a file's length and format and takes a picture from it, one file at a time.
     func load(_ file: URL, whileWatching: Bool = false) async {
         let key = file.lastPathComponent
-        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+        let shared = Laptop.shared.files[file]
+        // While a film plays, the Wi-Fi is the film's.
+        if shared != nil, whileWatching || !Laptop.shared.isThere { return }
+        let size = shared?.size ?? (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
         func isDone() -> Bool {
             if unreadable.contains(key) { return true }
             guard let known = info[key], known.size == size else { return false }
@@ -182,9 +186,13 @@ final class Library: ObservableObject {
         let task = Task {
             await previous?.value
             guard !isDone(), whileWatching || !isWatching else { return }
-            let probe = await Task.detached { try? AetherEngine.probe(url: file, detecting: .hdr10Plus) }.value
+            let source = shared == nil ? nil : try? await Laptop.shared.open(file)
+            if shared != nil, source == nil { return }
+            defer { source?.close() }
+            let media = source.map { MediaSource.custom($0.reader()) } ?? .url(file)
+            let probe = await Task.detached { try? AetherEngine.probe(source: media, detecting: .hdr10Plus) }.value
             guard let probe else { unreadable.insert(key); return }
-            let frames = FrameExtractor(url: file)
+            let frames = source.map { FrameExtractor(reader: $0.reader()) } ?? FrameExtractor(url: file)
             let image = await frames.thumbnail(at: probe.durationSeconds * 0.15, maxWidth: 960)
             await frames.shutdown()
             if let image { await PictureStore.save(UIImage(cgImage: image), to: PictureStore.file(for: "still " + key)) }

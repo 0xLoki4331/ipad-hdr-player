@@ -11,6 +11,7 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var importing = false
     @State private var askingURL = false
+    @State private var showsLaptop = false
     @State private var urlText = ""
 
     var body: some View {
@@ -43,6 +44,7 @@ struct LibraryView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result { player.open(url) }
         }
+        .sheet(isPresented: $showsLaptop) { LaptopSheet() }
         .alert("Open URL", isPresented: $askingURL) {
             TextField("http://192.168.1.10:8000/movie.mkv", text: $urlText)
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -61,7 +63,10 @@ struct LibraryView: View {
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             player.scenePhaseChanged(phase)
-            if phase == .active { library.refresh() }
+            if phase == .active {
+                library.refresh()
+                if player.url == nil { Task { await Laptop.shared.look() } }
+            }
         }
         .onAppear {
             // Used by Tests/UITests.swift; a simulator app can read the Mac's files.
@@ -77,17 +82,18 @@ struct LibraryView: View {
                 .overlay {
                     if isEmpty {
                         ContentUnavailableView("No videos yet", systemImage: "film.stack", description: Text(
-                            "Copy videos into On My iPad › HDR Player in the Files app, or tap Open File."))
+                            "Copy videos into On My iPad › HDR Player in the Files app, or play them from your laptop with the laptop button."))
                     }
                 }
                 .background(.black)
                 .navigationTitle(name)
                 .navigationDestination(for: Title.self) { TitlePage(player: player, opened: $0) }
-                .refreshable { library.refresh() }
+                .refreshable { library.refresh(); await Laptop.shared.look() }
                 .toolbar {
                     Menu("Sort", systemImage: "line.3.horizontal.decrease") {
                         Picker("Sort", selection: $sort) { ForEach(LibrarySort.allCases, id: \.self) { Text($0.rawValue) } }
                     }
+                    Button("Laptop", systemImage: "laptopcomputer") { showsLaptop = true }
                     Button("Open URL", systemImage: "link") { askingURL = true }
                     Button("Open File", systemImage: "folder") { importing = true }
                 }
