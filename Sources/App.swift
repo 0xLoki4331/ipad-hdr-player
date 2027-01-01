@@ -96,7 +96,7 @@ final class Player: ObservableObject {
         }.store(in: &subscriptions)
     }
 
-    func open(_ newURL: URL) {
+    func open(_ newURL: URL, fromStart: Bool = false) {
         close()
         // Held until close(), not just for the load: the engine can reopen the file mid-session.
         holdsScope = newURL.startAccessingSecurityScopedResource()
@@ -105,7 +105,7 @@ final class Player: ObservableObject {
         let library = Self.libraryFiles()
         playlist = library.contains(newURL) ? library : [newURL]
         let saved = UserDefaults.standard.double(forKey: Library.positionKey(newURL))
-        load(from: saved > 0 ? saved : nil)
+        load(from: saved > 0 && !fromStart ? saved : nil)
     }
 
     func close() {

@@ -210,11 +210,24 @@ final class Library: ObservableObject {
 
     func lookUp(_ title: Title) async {
         // Something not found may have been added since, so it is tried again after a week.
-        if let known = online[title.id], known.name != nil || known.checked > .now.addingTimeInterval(-7 * 86_400) { return }
+        if let known = online[title.id], known.name == nil ? known.checked > .now.addingTimeInterval(-7 * 86_400) : known.id != nil { return }
         guard lookingUp.insert(title.id).inserted else { return }
         // A task of its own: the card's is cancelled when the card is tapped, just when the info is wanted most.
-        await Task { await find(title) }.value
+        await Task {
+            // Found before the app knew of logos and trailers: asked again by number, so a film picked by hand stays.
+            if let known = online[title.id], known.name != nil, let id = (known.poster ?? known.background)?.pathComponents.first(where: { $0.hasPrefix("tt") }) {
+                if let info = try? await Cinemeta.info(id, isShow: title.isShow) { keep(info, for: title) }
+            } else { await find(title) }
+        }.value
         lookingUp.remove(title.id)
+    }
+
+    /// Only once a show is opened: the service allows a few questions at a time.
+    func loadPeople(_ title: Title) async {
+        guard title.isShow, let known = online[title.id], let id = known.id, known.people == nil,
+              let people = try? await TVMaze.cast(id), online[title.id]?.id == id else { return }
+        online[title.id]?.people = people
+        Self.write(online, "online.json")
     }
 
     private func find(_ title: Title) async {
@@ -264,8 +277,12 @@ final class Library: ObservableObject {
 }
 
 /// What the internet says. Everything empty when it knows nothing.
+/// Whatever was added later is optional: without that, what earlier versions of the app saved could not be read.
 struct OnlineInfo: Codable {
-    struct Episode: Codable { var season: Int, number: Int, name: String?, story: String? }
+    struct Episode: Codable { var season: Int, number: Int, name: String?, story: String?, still: URL?, aired: String? }
+    struct Person: Codable, Hashable { var name: String, role: String?, photo: URL? }
+    /// Its number at IMDb, "tt0804503".
+    var id: String?
     var name: String?
     var year: String?
     var story: String?
@@ -274,8 +291,16 @@ struct OnlineInfo: Codable {
     var cast: [String] = []
     var poster: URL?
     var background: URL?
+    /// The name as it is drawn on the poster.
+    var logo: URL?
+    /// At YouTube.
+    var trailer: String?
+    var people: [Person]?
     var episodes: [Episode] = []
     var checked = Date.now
+
+    /// A tiny version, there at once.
+    var backgroundPreview: URL? { background.flatMap { URL(string: $0.absoluteString.replacingOccurrences(of: "/medium/", with: "/small/")) } }
 }
 
 /// Posters and descriptions, from the public database behind Stremio. It needs no account. Only titles are sent to it.
@@ -305,13 +330,18 @@ enum Cinemeta {
         guard let meta = json["meta"] as? [String: Any], let name = meta["name"] as? String else { throw URLError(.cannotParseResponse) }
         let episodes = (meta["videos"] as? [[String: Any]] ?? []).compactMap { video -> OnlineInfo.Episode? in
             guard let season = video["season"] as? Int, let number = (video["episode"] ?? video["number"]) as? Int else { return nil }
-            return .init(season: season, number: number, name: video["name"] as? String, story: video["overview"] as? String)
+            return .init(season: season, number: number, name: text(video["name"]), story: text(video["overview"]),
+                         still: picture(video["thumbnail"]), aired: text(video["released"]).map { String($0.prefix(10)) })
         }
-        return OnlineInfo(name: name, year: meta["releaseInfo"] as? String ?? meta["year"] as? String,
-                          story: meta["description"] as? String, rating: meta["imdbRating"] as? String,
+        return OnlineInfo(id: id, name: name, year: text(meta["releaseInfo"]) ?? text(meta["year"]),
+                          story: text(meta["description"]), rating: text(meta["imdbRating"]),
                           genres: meta["genres"] as? [String] ?? meta["genre"] as? [String] ?? [], cast: meta["cast"] as? [String] ?? [],
-                          poster: picture(meta["poster"]), background: picture(meta["background"]), episodes: isShow ? episodes : [])
+                          poster: picture(meta["poster"]), background: picture(meta["background"]), logo: picture(meta["logo"]),
+                          trailer: (meta["trailerStreams"] as? [[String: Any]])?.first.flatMap { text($0["ytId"]) },
+                          episodes: isShow ? episodes : [])
     }
+
+    private static func text(_ value: Any?) -> String? { (value as? String).flatMap { $0.isEmpty ? nil : $0 } }
 
     /// "Spider-Man: No Way Home" and "Spider Man No Way Home" are the same.
     static func isSame(_ one: String, _ other: String) -> Bool { plain(one) == plain(other) }
@@ -329,7 +359,7 @@ enum Cinemeta {
 
     /// The small posters are too soft for this screen.
     private static func picture(_ value: Any?) -> URL? {
-        (value as? String).flatMap { URL(string: $0.replacingOccurrences(of: "/poster/small/", with: "/poster/medium/")) }
+        text(value).flatMap { URL(string: $0.replacingOccurrences(of: "/poster/small/", with: "/poster/medium/")) }
     }
 
     private static func get(_ path: String) async throws -> [String: Any] {
@@ -338,6 +368,28 @@ enum Cinemeta {
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw URLError(.badServerResponse) }
         return json
+    }
+}
+
+/// Who plays whom in a show, with photos. Free to use without an account if it is named. It gets the show's IMDb number only.
+enum TVMaze {
+    static func cast(_ id: String) async throws -> [OnlineInfo.Person] {
+        guard let show = try await get("lookup/shows?imdb=\(id)") as? [String: Any], let number = show["id"] as? Int else { return [] }
+        return (try await get("shows/\(number)/cast") as? [[String: Any]] ?? []).prefix(20).compactMap { entry -> OnlineInfo.Person? in
+            guard let person = entry["person"] as? [String: Any], let name = person["name"] as? String else { return nil }
+            let photo = ((person["image"] as? [String: Any])?["medium"] as? String).flatMap { URL(string: $0) }
+            return .init(name: name, role: (entry["character"] as? [String: Any])?["name"] as? String, photo: photo)
+        }
+    }
+
+    /// nil when it does not know the show.
+    private static func get(_ path: String) async throws -> Any? {
+        guard let url = URL(string: "https://api.tvmaze.com/" + path) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 404 { return nil }
+        guard status == 200 else { throw URLError(.badServerResponse) }
+        return try JSONSerialization.jsonObject(with: data)
     }
 }
 

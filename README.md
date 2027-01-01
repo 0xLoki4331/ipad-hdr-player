@@ -28,8 +28,10 @@ Reinstalling over the top with the same Apple ID keeps your videos; deleting the
 
 - **Continue Watching** resumes with one tap, and offers the next episode once you finish one.
 - Files named like `Some.Show.S01E03.mkv` are grouped into shows and seasons; everything else is a movie.
-- Posters, descriptions and episode names come from Cinemeta, the public database behind Stremio. The app sends it
-  the titles it finds in your file names and nothing else. Everything found is kept on the iPad for use offline.
+- On a show's page, tap an episode to read about it and tap it again to play.
+- Posters, logos, descriptions and episode names come from Cinemeta, the public database behind Stremio. The app sends
+  it the titles it finds in your file names and nothing else. The cast of a show comes from
+  [TVmaze](https://www.tvmaze.com), which gets the show's IMDb number. Everything found is kept on the iPad for use offline.
 - Hold a poster to mark it as watched, or to pick the right film if the wrong one was found.
 
 ## Controls

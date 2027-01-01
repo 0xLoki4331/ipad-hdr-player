@@ -1,48 +1,43 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The first screen: what you were watching, then the shows and the films.
+/// The library, in four tabs. Home has what you were watching, then the shows and the films.
 struct LibraryView: View {
     @ObservedObject var player: Player
     @ObservedObject private var library = Library.shared
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("librarySort") private var sort = LibrarySort.name
+    @State private var place = Place.home
     @State private var query = ""
     @State private var importing = false
     @State private var askingURL = false
     @State private var urlText = ""
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                if query.isEmpty { shelves } else {
-                    PosterGrid(titles: library.titles.filter {
-                        $0.name.localizedStandardContains(query) || library.name($0).localizedStandardContains(query)
-                    })
+        TabView(selection: $place) {
+            Tab("Home", systemImage: "play", value: Place.home) { page("Home", isEmpty: library.titles.isEmpty) { shelves } }
+            ForEach([Place.shows, .films], id: \.self) { shelf in
+                Tab(shelf.rawValue, systemImage: shelf == .shows ? "tv" : "film", value: shelf) {
+                    let found = titles(on: shelf)
+                    page(shelf.rawValue, isEmpty: found.isEmpty) { PosterGrid(titles: found) }
                 }
             }
-            .overlay {
-                if library.titles.isEmpty {
-                    ContentUnavailableView("No videos yet", systemImage: "film.stack", description: Text(
-                        "Copy videos into On My iPad › HDR Player in the Files app, or tap Open File."))
+            Tab("Search", systemImage: "magnifyingglass", value: Place.search) {
+                let found = library.titles.filter {
+                    query.isEmpty || $0.name.localizedStandardContains(query) || library.name($0).localizedStandardContains(query)
                 }
-            }
-            .background(.black)
-            .navigationTitle("Library")
-            .navigationDestination(for: Title.self) { TitlePage(player: player, opened: $0) }
-            .navigationDestination(for: Shelf.self) { shelf in
-                ScrollView { PosterGrid(titles: titles(on: shelf)) }.background(.black).navigationTitle(shelf.rawValue)
-            }
-            .refreshable { library.refresh() }
-            .searchable(text: $query, prompt: "Shows and movies").searchToolbarBehavior(.minimize)
-            .toolbar {
-                Menu("Sort", systemImage: "line.3.horizontal.decrease") {
-                    Picker("Sort", selection: $sort) { ForEach(LibrarySort.allCases, id: \.self) { Text($0.rawValue) } }
-                }
-                Button("Open URL", systemImage: "link") { askingURL = true }
-                Button("Open File", systemImage: "folder") { importing = true }
+                NavigationStack {
+                    ScrollView { PosterGrid(titles: found) }
+                        .overlay { if found.isEmpty && !query.isEmpty { ContentUnavailableView.search(text: query) } }
+                        .background(.black)
+                        .navigationTitle("Search")
+                        .navigationDestination(for: Title.self) { TitlePage(player: player, opened: $0) }
+                        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Shows and movies")
+                }.environment(\.horizontalSizeClass, .regular)
             }
         }
+        // iPadOS puts the glass bar at the bottom only in a narrow window, so the bar is told it is in one. The pages are not.
+        .environment(\.horizontalSizeClass, .compact)
         .tint(accent)
         // .item rather than .movie: iPadOS greys out containers it does not recognise.
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
@@ -76,6 +71,29 @@ struct LibraryView: View {
         }
     }
 
+    private func page(_ name: String, isEmpty: Bool, @ViewBuilder _ content: @escaping () -> some View) -> some View {
+        NavigationStack {
+            ScrollView { content() }
+                .overlay {
+                    if isEmpty {
+                        ContentUnavailableView("No videos yet", systemImage: "film.stack", description: Text(
+                            "Copy videos into On My iPad › HDR Player in the Files app, or tap Open File."))
+                    }
+                }
+                .background(.black)
+                .navigationTitle(name)
+                .navigationDestination(for: Title.self) { TitlePage(player: player, opened: $0) }
+                .refreshable { library.refresh() }
+                .toolbar {
+                    Menu("Sort", systemImage: "line.3.horizontal.decrease") {
+                        Picker("Sort", selection: $sort) { ForEach(LibrarySort.allCases, id: \.self) { Text($0.rawValue) } }
+                    }
+                    Button("Open URL", systemImage: "link") { askingURL = true }
+                    Button("Open File", systemImage: "folder") { importing = true }
+                }
+        }.environment(\.horizontalSizeClass, .regular)
+    }
+
     private var shelves: some View {
         LazyVStack(alignment: .leading, spacing: 30) {
             let started = library.continueWatching
@@ -85,17 +103,16 @@ struct LibraryView: View {
                     row { ForEach(started) { ContinueCard(player: player, title: $0.title, video: $0.video) } }
                 }
             }
-            ForEach(Shelf.allCases, id: \.self) { shelf in
+            ForEach([Place.shows, .films], id: \.self) { shelf in
                 let found = titles(on: shelf)
                 if !found.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        NavigationLink(value: shelf) {
-                            HStack(spacing: 6) {
-                                Text(shelf.rawValue).font(.title3.bold())
-                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary)
-                            }.frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).accessibilityAddTraits(.isHeader).padding(.horizontal, 32).padding(.vertical, -10)
+                        HStack {
+                            Text(shelf.rawValue).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            Button { place = shelf } label: { Text("See All").font(.subheadline).frame(minHeight: 44).contentShape(Rectangle()) }
+                                .buttonStyle(.plain).foregroundStyle(accent).accessibilityLabel("See all \(shelf.rawValue)")
+                        }.padding(.horizontal, 32).padding(.vertical, -10)
                         row { ForEach(found) { PosterCard(title: $0).frame(width: 150) } }
                     }
                 }
@@ -111,7 +128,7 @@ struct LibraryView: View {
         }.scrollIndicators(.hidden).scrollClipDisabled()
     }
 
-    private func titles(on shelf: Shelf) -> [Title] {
+    private func titles(on shelf: Place) -> [Title] {
         let titles = library.titles.filter { $0.isShow == (shelf == .shows) }
         return sort == .name ? titles : titles.sorted { $0.added > $1.added }
     }
@@ -119,7 +136,7 @@ struct LibraryView: View {
 
 enum LibrarySort: String, CaseIterable { case name = "Name", added = "Recently Added" }
 
-private enum Shelf: String, CaseIterable { case shows = "TV Shows", films = "Movies" }
+private enum Place: String { case home = "Home", shows = "TV Shows", films = "Movies", search = "Search" }
 
 private struct PosterGrid: View {
     let titles: [Title]
@@ -141,12 +158,13 @@ struct CardStyle: ButtonStyle {
 /// The first of these pictures that can be had, filling its frame.
 struct Picture: View {
     let urls: [URL]
+    let empty: Color
     @State private var image: UIImage?
 
-    init(_ urls: URL?...) { self.urls = urls.compactMap { $0 } }
+    init(_ urls: URL?..., empty: Color = Color(white: 0.11)) { self.urls = urls.compactMap { $0 }; self.empty = empty }
 
     var body: some View {
-        Color(white: 0.11)
+        empty
             .overlay {
                 if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity).allowsHitTesting(false) }
             }
@@ -176,6 +194,14 @@ struct ProgressLine: View {
     }
 }
 
+/// On a picture that plays when tapped.
+struct PlayMark: View {
+    var body: some View {
+        Image(systemName: "play.fill").font(.title3).foregroundStyle(.white).frame(width: 52, height: 52)
+            .glassEffect(.clear, in: .circle).accessibilityHidden(true)
+    }
+}
+
 struct WatchedMark: View {
     var body: some View {
         Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.black, .white)
@@ -198,6 +224,7 @@ private struct ContinueCard: View {
                 Picture(title.isShow ? nil : online?.background, library.still(video.url), online?.background)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .overlay(alignment: .bottom) { if let progress = library.progress(video) { ProgressLine(value: progress) } }
+                    .overlay { PlayMark() }
                     .clipShape(.rect(cornerRadius: 14))
                     .padding(.bottom, 7)
                 Text(library.name(title)).font(.subheadline.weight(.semibold))
