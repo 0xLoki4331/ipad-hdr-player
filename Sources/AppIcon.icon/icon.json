@@ -1,0 +1,30 @@
+{
+  "fill" : { "solid" : "srgb:0.00000,0.00000,0.00000,1.00000" },
+  "groups" : [
+    {
+      "layers" : [
+        { "glass" : false, "image-name" : "rim.png", "name" : "rim" },
+        { "glass" : true, "image-name" : "earth.svg", "name" : "earth" }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+      "specular" : true,
+      "translucency" : { "enabled" : false, "value" : 0.5 }
+    },
+    {
+      "layers" : [
+        { "glass" : true, "image-name" : "sun.svg", "name" : "sun" }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0 },
+      "specular" : true,
+      "translucency" : { "enabled" : false, "value" : 0.5 }
+    },
+    {
+      "layers" : [
+        { "glass" : false, "image-name" : "sky.png", "name" : "sky" }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0 },
+      "translucency" : { "enabled" : false, "value" : 0.5 }
+    }
+  ],
+  "supported-platforms" : { "squares" : [ "iOS" ] }
+}

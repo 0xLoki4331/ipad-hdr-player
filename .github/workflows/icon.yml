@@ -1,0 +1,30 @@
+# Apple's own rendering of the app icon, to look at before installing anything.
+name: Icon preview
+on:
+  push:
+    branches: [main]
+    paths: [Sources/AppIcon.icon/**, .github/workflows/icon.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Render
+        run: |
+          tool="$(find "$(xcode-select -p)/.." -name ictool -type f | head -1)"
+          test -n "$tool" || { echo "::error::no ictool in this Xcode"; exit 1; }
+          "$tool" --help || true
+          mkdir shots
+          for look in Default Dark TintedDark ClearLight; do
+            "$tool" Sources/AppIcon.icon --export-image --output-file "shots/$look.png" --platform iOS --rendition "$look" \
+              --width 1024 --height 1024 --scale 1 || echo "::warning::$look failed"
+          done
+          ls shots | grep png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: icon
+          path: shots

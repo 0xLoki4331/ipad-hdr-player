@@ -28,6 +28,8 @@ jobs:
             test -f "$app/Frameworks/$f" || { echo "::error::missing $f"; exit 1; }
           done
           ls "$app/Frameworks" | grep AetherLibavcodec
+          # Without these the iPad shows a blank icon.
+          test -f "$app/Assets.car" && plutil -p "$app/Info.plist" | grep -A12 CFBundleIcons | grep AppIcon
           lipo -archs "$app/HDRPlayer" | grep arm64
           mkdir Payload && cp -R "$app" Payload/ && zip -qry HDRPlayer.ipa Payload
       - uses: actions/upload-artifact@v7
