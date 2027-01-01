@@ -8,16 +8,17 @@ struct Prompts: View {
     @ObservedObject var clock: PlaybackClock
     @ObservedObject private var library = Library.shared
     @AppStorage(PlayMode.key) private var mode = PlayMode.nextEpisode
-    /// Where in the film the card came up. The countdown runs on the film's time, so it waits while the film is paused.
-    @State private var shownAt: Double?
+    /// Seconds of film played since the card came up or the last jump. So the countdown stops while the film is paused,
+    /// and looking ahead for a scene after the credits does not end it.
+    @State private var waited = 0.0
 
     var body: some View {
         let time = clock.currentTime
         let skip = isOpen ? player.marks.skip(at: time) : nil
         let next = offered(at: time)
         // Without known credits the episode plays to its end, and the end itself starts the next one.
-        let left = (player.marks.credits == nil ? engine.duration : min((shownAt ?? time) + 10, engine.duration)) - time
-        let isOver = next != nil && player.marks.credits != nil && mode != .once && left <= 0
+        let left = player.marks.credits == nil ? engine.duration - time : min(10 - waited, engine.duration - time)
+        let isOver = next != nil && player.marks.credits != nil && mode != .once && waited >= 10
         ZStack(alignment: .bottomTrailing) {
             if let next, let show = player.episode?.show {
                 card(next, of: show, left: mode == .once ? nil : Int(max(left, 0).rounded(.up)))
@@ -33,7 +34,11 @@ struct Prompts: View {
         }
         .animation(.bouncy(duration: 0.4), value: skip)
         .animation(.bouncy(duration: 0.4), value: next)
-        .onChange(of: next, initial: true) { shownAt = next == nil ? nil : clock.currentTime }
+        .onChange(of: next) { waited = 0 }
+        .onChange(of: time) { before, now in
+            guard next != nil else { return }
+            waited = (0...2).contains(now - before) ? waited + now - before : 0
+        }
         .onChange(of: isOver) { if isOver { player.playNext() } }
     }
 

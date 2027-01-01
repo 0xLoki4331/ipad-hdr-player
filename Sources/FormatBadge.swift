@@ -127,7 +127,7 @@ struct FormatTag: View {
                     HStack(alignment: .firstTextBaseline, spacing: 1) {
                         Fan().padding(.trailing, 2)
                         Text("HDR").font(.system(size: 12, weight: .heavy).width(.expanded))
-                        Text("10").font(.system(size: 9, weight: .heavy))
+                        Text("10").font(.system(size: 10, weight: .heavy))
                             .foregroundStyle(LinearGradient(colors: [Fan.colors[1], Fan.colors[2], Fan.colors[3], Fan.colors[4]], startPoint: .leading, endPoint: .trailing))
                         Text("+").font(.system(size: 11, weight: .heavy))
                     }

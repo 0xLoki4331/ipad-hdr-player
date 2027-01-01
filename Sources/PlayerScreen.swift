@@ -127,6 +127,7 @@ struct PlayerScreen: View {
                             icon("Forward \(interval) seconds", "goforward.\(interval)", motion: .forward) { player.skip(Double(interval)) }
                         }
                         Scrubber(player: player, engine: engine, clock: engine.clock, isScrubbing: $isScrubbing)
+                            .id(player.url)   // a drag does not go on into the next episode
                         pill {
                             icon("Settings", "switch.2") { panel = .playback }
                             icon("Audio and subtitles", "list.bullet") { panel = .tracks }
@@ -273,6 +274,7 @@ private struct Scrubber: View {
                 if target == chosen { target = nil }   // after the seek, so the bar does not jump back meanwhile
             }
         }
+        .onDisappear { isScrubbing = false }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Position")
         .accessibilityValue(timecode(time))

@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var askingURL = false
     @State private var showsLaptop = false
     @State private var urlText = ""
+    @State private var isPastBanner = false
 
     var body: some View {
         TabView(selection: $place) {
@@ -106,6 +107,10 @@ struct LibraryView: View {
                     }
                     shelves
                 }
+            }
+            .scrollEdgeEffectHidden(featured != nil && !isPastBanner, for: .top)   // no dark strip across the artwork
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 200 } action: { _, isPast in
+                withAnimation(.easeInOut(duration: 0.2)) { isPastBanner = isPast }
             }
             .ignoresSafeArea(edges: featured == nil ? [] : .top)   // the artwork goes up to the edge, behind the buttons
         }
