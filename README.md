@@ -40,7 +40,7 @@ The laptop has to be awake while you watch. Every video in every folder the acco
 - Home opens with what you were watching last, large. **Continue Watching** has the rest: it resumes with one tap, and
   offers the next episode once you finish one.
 - A small tag on each poster shows 4K or HD, and the page of a film or show has the HDR format.
-- The player names the film, or the show, season and episode, and has a button for the next episode.
+- The controls name the film, or the show, season and episode, and have a button for the next episode.
 - Files named like `Some.Show.S01E03.mkv` are grouped into shows and seasons; everything else is a movie.
 - On a show's page, tap an episode to read about it and tap it again to play.
 - Posters, logos, descriptions and episode names come from Cinemeta, the public database behind Stremio. The app sends

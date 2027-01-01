@@ -115,7 +115,7 @@ struct LevelBar: View {
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10).frame(height: 40)
-                .glassEffect(.regular, in: .capsule)
+                .glassEffect(.film, in: .capsule)
                 .opacity(0.75)
                 .transition(.scale(scale: 0.8, anchor: .topTrailing).combined(with: .opacity))
                 .accessibilityElement(children: .ignore)
@@ -156,7 +156,7 @@ private struct SkipBadge: View {
         .lineLimit(1).minimumScaleFactor(0.7)   // for films over an hour
         .monospacedDigit().foregroundStyle(.white)
         .padding(.horizontal, 13).frame(width: 131, height: 80)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .glassEffect(.film, in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .combine)
     }
 }
@@ -184,10 +184,13 @@ struct TouchSurface: View {
                     SpatialTapGesture(count: 2).onEnded { skip(right: $0.location.x > geo.size.width / 2) }
                         .exclusively(before: SpatialTapGesture().onEnded { tap in
                             // Tapping on after a double tap keeps skipping.
-                            if skipped != 0 { skip(right: tap.location.x > geo.size.width / 2) }
-                            else if isMiddle(tap.location, of: geo.size) { player.togglePlay() }
-                            else { toggleControls() }
+                            if skipped != 0 { skip(right: tap.location.x > geo.size.width / 2) } else { toggleControls() }
                         }))
+                // Its own view, because the one under it first waits whether a second tap follows.
+                .overlay {
+                    Color.clear.frame(width: 180, height: 180).contentShape(Circle())
+                        .onTapGesture { player.togglePlay() }.accessibilityHidden(true)
+                }
                 .simultaneousGesture(swipe(in: geo.size))
                 .simultaneousGesture(
                     MagnifyGesture()
@@ -212,9 +215,6 @@ struct TouchSurface: View {
         }
     }
 
-    private func isMiddle(_ point: CGPoint, of size: CGSize) -> Bool {
-        hypot(point.x - size.width / 2, point.y - size.height / 2) < 75
-    }
 
     private func skip(right: Bool) {
         let step = Double(right ? interval : -interval)

@@ -200,7 +200,7 @@ final class Player: ObservableObject {
     func preview(at seconds: Double) async -> CGImage? {
         if frames == nil, let url { frames = url.isFileURL ? FrameExtractor(url: url) : engine.makeFrameExtractor() }
         // Some files do not start at 0.
-        return await frames?.thumbnail(at: max(seconds + engine.clock.sourceTime - engine.clock.currentTime, 0), maxWidth: 512)
+        return await frames?.thumbnail(at: max(seconds + engine.clock.sourceTime - engine.clock.currentTime, 0), maxWidth: 880)
     }
 
     func togglePlay() {

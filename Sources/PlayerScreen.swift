@@ -1,6 +1,13 @@
 import Engine
 import SwiftUI
 
+extension Glass {
+    /// For the controls on the film. The regular glass puts a white haze on a dark picture, which is glaring in HDR.
+    static let film = Glass.clear.tint(.black.opacity(0.3))
+    /// With text to read on it.
+    static let panel = Glass.regular.tint(.black.opacity(0.3))
+}
+
 /// The panels that open in a corner over the player. Playback and subtitles are the two tabs of the settings.
 enum Panel { case tracks, playback, subtitles, queue }
 
@@ -109,9 +116,8 @@ struct PlayerScreen: View {
         GlassEffectContainer(spacing: 0) {
             VStack {
                 if controlsVisible {
-                    HStack(spacing: 12) {
+                    HStack {
                         round { icon("Close", "xmark") { player.close() } }
-                        if let url = player.url { NowPlaying(url: url).id(url).transition(.blurReplace) }
                         Spacer()
                         round { icon("Now playing", "play.square.stack") { panel = .queue } }
                     }
@@ -120,6 +126,13 @@ struct PlayerScreen: View {
                 }
                 Spacer()
                 if controlsVisible {
+                    if let url = player.url {
+                        NowPlaying(url: url).id(url)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 87).padding(.bottom, 6)
+                            .opacity(isStyling || isScrubbing ? 0 : 1)   // the preview picture comes up there
+                            .animation(.smooth(duration: 0.2), value: isScrubbing)
+                            .transition(slide(40))
+                    }
                     HStack(spacing: 16) {
                         pill {
                             icon("Back \(interval) seconds", "gobackward.\(interval)", motion: .back) { player.skip(-Double(interval)) }
@@ -146,11 +159,11 @@ struct PlayerScreen: View {
     }
 
     private func pill(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 0, content: content).glassEffect(.regular.interactive(), in: .capsule)
+        HStack(spacing: 0, content: content).glassEffect(.film.interactive(), in: .capsule)
     }
 
     private func round(@ViewBuilder _ content: () -> some View) -> some View {
-        content().frame(width: 45, height: 45).glassEffect(.regular.interactive(), in: .circle)
+        content().frame(width: 45, height: 45).glassEffect(.film.interactive(), in: .circle)
     }
 
     private func icon(_ title: String, _ symbol: String, size: Double = 18, motion: IconButton.Motion = .bounce,
@@ -183,39 +196,30 @@ struct PlayerScreen: View {
             }
             .frame(width: open == .tracks ? 348 : 369)
             .clipShape(.rect(cornerRadius: 36))
-            .glassEffect(.regular, in: .rect(cornerRadius: 36))
+            .glassEffect(.panel, in: .rect(cornerRadius: 36))
             .padding(.horizontal, 10).padding(.top, 37).padding(.bottom, 38)
         }
     }
 }
 
-/// What is playing: its poster, its name, and the episode or the year.
+/// What is playing, over the time bar: the episode or the year, and the name.
 private struct NowPlaying: View {
     let url: URL
     @ObservedObject private var library = Library.shared
 
     var body: some View {
-        let title = library.titles.first { $0.videos.contains { $0.url == url } }
-        let online = title.flatMap { library.online[$0.id] }
+        let online = library.titles.first { $0.videos.contains { $0.url == url } }.flatMap { library.online[$0.id] }
         let file = displayTitle(url.lastPathComponent)
-        HStack(spacing: 11) {
-            if let poster = online?.poster { Picture(poster).frame(width: 36, height: 54).clipped() }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(online?.name ?? file.title).font(.headline)
-                if let season = file.season, let episode = file.episode {
-                    let name = online?.episodes.first { $0.season == season && $0.number == episode }?.name
-                    HStack(spacing: 8) {
-                        Text("S\(season) E\(episode)").fontWeight(.semibold).foregroundStyle(.white.opacity(0.9))
-                        if let name { Text(name).foregroundStyle(.white.opacity(0.65)) }
-                    }.font(.footnote)
-                } else if let year = online?.year ?? file.year {
-                    Text(year).font(.footnote).foregroundStyle(.white.opacity(0.65))
-                }
-            }.lineLimit(1)
+        VStack(alignment: .leading, spacing: 2) {
+            if let season = file.season, let episode = file.episode {
+                let name = online?.episodes.first { $0.season == season && $0.number == episode }?.name
+                Text(["S\(season) E\(episode)", name].compactMap { $0 }.joined(separator: " · ")).font(.subheadline.weight(.medium))
+            } else if let year = online?.year ?? file.year {
+                Text(year).font(.subheadline.weight(.medium))
+            }
+            Text(online?.name ?? file.title).font(.title2.bold())
         }
-        .padding(.leading, online?.poster == nil ? 18 : 0).padding(.trailing, 18).frame(height: 54)
-        .clipShape(.rect(cornerRadius: 15)).glassEffect(.regular, in: .rect(cornerRadius: 15))
-        .frame(maxWidth: 460, alignment: .leading)
+        .lineLimit(1).shadow(color: .black.opacity(0.6), radius: 5)
         .allowsHitTesting(false)   // a tap hides the controls, like everywhere on the film
         .accessibilityElement(children: .combine)
     }
@@ -233,7 +237,7 @@ private struct IconButton: View {
 
     var body: some View {
         Button { taps += 1; action() } label: {
-            Image(systemName: symbol).font(.system(size: size, weight: .medium))
+            Image(systemName: symbol).font(.system(size: size, weight: .medium)).shadow(color: .black.opacity(0.35), radius: 4)
                 .contentTransition(.symbolEffect(.replace))
                 .animation(.snappy, value: symbol)
                 .symbolEffect(.bounce, value: motion == .bounce ? taps : 0)
@@ -276,7 +280,7 @@ private struct Scrubber: View {
         }
         .font(.body.monospacedDigit())
         .padding(.horizontal, 28).frame(height: 44)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffect(.film.interactive(), in: .capsule)
         .coordinateSpace(.named("scrubber"))
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .overlay(alignment: .bottomLeading) {
@@ -315,7 +319,7 @@ private struct Scrubber: View {
         .accessibilityAdjustableAction { player.skip($0 == .increment ? 10 : -10) }
     }
 
-    private static let previewWidth = 264.0
+    private static let previewWidth = 440.0
 
     /// Over the finger, but not past the ends of the bar.
     private func previewPlace(_ time: Double) -> Double {
@@ -326,7 +330,7 @@ private struct Scrubber: View {
     private func preview(_ time: Double) -> some View {
         VStack(spacing: 8) {
             if let picture {
-                Image(decorative: picture, scale: 1).resizable().scaledToFit().frame(maxWidth: Self.previewWidth, maxHeight: 176)
+                Image(decorative: picture, scale: 1).resizable().scaledToFit().frame(maxWidth: Self.previewWidth, maxHeight: 300)
                     .clipShape(.rect(cornerRadius: 14))
                     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.25)) }
                     .shadow(color: .black.opacity(0.5), radius: 14)

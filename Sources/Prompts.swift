@@ -29,7 +29,7 @@ struct Prompts: View {
                     Label("Skip \(skip.name)", systemImage: "forward.fill").fontWeight(.semibold)
                         .padding(.horizontal, 22).frame(height: 50).contentShape(Capsule())
                 }
-                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule)
+                .buttonStyle(.plain).glassEffect(.film.interactive(), in: .capsule)
                 .transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity))
             }
         }
@@ -81,6 +81,6 @@ struct Prompts: View {
             }.buttonStyle(.plain).accessibilityLabel("Stay with this episode")
         }
         .padding(.leading, 12).padding(.vertical, 12).frame(width: 390)
-        .glassEffect(.regular, in: .rect(cornerRadius: 26))
+        .glassEffect(.panel, in: .rect(cornerRadius: 26))
     }
 }
