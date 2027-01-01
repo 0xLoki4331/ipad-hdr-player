@@ -15,8 +15,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Render
         run: |
-          tool="$(find "$(xcode-select -p)/.." -name ictool -type f | head -1)"
-          test -n "$tool" || { echo "::error::no ictool in this Xcode"; exit 1; }
+          # Xcode has another ictool, which only compiles. This one draws.
+          find "$(xcode-select -p)/.." /Applications -maxdepth 7 -name ictool 2>/dev/null | sort -u | tee tools.txt
+          tool="$(grep 'Icon Composer' tools.txt | head -1)"
+          test -n "$tool" || { echo "::error::no Icon Composer in this Xcode"; exit 1; }
           "$tool" --help || true
           mkdir shots
           for look in Default Dark TintedDark ClearLight; do
