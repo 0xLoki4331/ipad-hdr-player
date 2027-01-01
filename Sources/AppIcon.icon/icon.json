@@ -1,33 +1,98 @@
 {
-  "fill-specializations" : [
-    { "value" : { "solid" : "srgb:0.00000,0.00000,0.00000,1.00000" } },
-    { "appearance" : "dark", "value" : { "solid" : "srgb:0.00000,0.00000,0.00000,1.00000" } }
-  ],
-  "groups" : [
+  "color-space-for-untagged-svg-colors": "display-p3",
+  "fill-specializations": [
     {
-      "layers" : [
-        { "glass" : false, "image-name" : "rim.png", "name" : "rim" },
-        { "glass" : true, "image-name" : "earth.svg", "name" : "earth" }
-      ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
-      "specular" : true,
-      "translucency" : { "enabled" : false, "value" : 0.5 }
+      "value": {
+        "linear-gradient": [
+          "extended-gray:0.14000,1.00000",
+          "extended-gray:0.03000,1.00000"
+        ]
+      }
     },
     {
-      "layers" : [
-        { "glass" : true, "image-name" : "sun.svg", "name" : "sun" }
-      ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0 },
-      "specular" : true,
-      "translucency" : { "enabled" : false, "value" : 0.5 }
-    },
-    {
-      "layers" : [
-        { "glass" : false, "image-name" : "sky.png", "name" : "sky" }
-      ],
-      "shadow" : { "kind" : "neutral", "opacity" : 0 },
-      "translucency" : { "enabled" : false, "value" : 0.5 }
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "extended-gray:0.14000,1.00000",
+          "extended-gray:0.03000,1.00000"
+        ]
+      }
     }
   ],
-  "supported-platforms" : { "squares" : [ "iOS" ] }
+  "groups": [
+    {
+      "blur-material": 0.3,
+      "layers": [
+        {
+          "fill": {
+            "linear-gradient": [
+              "extended-gray:0.30000,1.00000",
+              "extended-gray:0.05000,1.00000"
+            ]
+          },
+          "glass": true,
+          "image-name": "earth.svg",
+          "name": "earth"
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.85
+      }
+    },
+    {
+      "blur-material": null,
+      "layers": [
+        {
+          "fill": {
+            "linear-gradient": [
+              "extended-gray:1.00000,1.00000",
+              "extended-gray:0.90000,1.00000"
+            ]
+          },
+          "glass": true,
+          "image-name": "sun.svg",
+          "name": "sun"
+        }
+      ],
+      "lighting": "individual",
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "glow.svg",
+          "name": "glow"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
 }
