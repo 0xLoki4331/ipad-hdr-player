@@ -90,10 +90,18 @@ private struct FormatLogo: View {
     }
 
     private func wordmark(_ text: String) -> some View {
-        Text(text).font(.system(size: 24, weight: .heavy).width(.expanded))
-            .scaleEffect(settled ? 1 : 0.8).blur(radius: settled ? 0 : 6)
+        Group {
+            if let logo = officialLogo(text) { Image(uiImage: logo).resizable().scaledToFit().frame(height: 27).accessibilityLabel(text) } else {
+                Text(text).font(.system(size: 24, weight: .heavy).width(.expanded))
+            }
+        }
+        .scaleEffect(settled ? 1 : 0.8).blur(radius: settled ? 0 : 6)
     }
 }
+
+/// The real logos are trademarks and not part of this code. Whoever builds the app for themselves can put them in it as
+/// "logo Dolby Vision.png", "logo HDR10+.png" and "logo HDR10.png". Without them they are drawn.
+private func officialLogo(_ format: String) -> UIImage? { UIImage(named: "logo " + format) }
 
 private struct DoubleD: View {
     let height: Double
@@ -116,54 +124,29 @@ struct FormatTag: View {
         if info.is4K || info.format != nil {
             HStack(spacing: 7) {
                 if info.is4K { Text("4K").font(.system(size: 12, weight: .heavy)) }
-                switch info.format {
-                case "Dolby Vision":
-                    DoubleD(height: 13)
-                    VStack(alignment: .leading, spacing: -1) {
-                        Text("Dolby").font(.system(size: 11, weight: .bold))
-                        Text("VISION").font(.system(size: 6.5, weight: .semibold)).kerning(1.7)
-                    }.padding(.leading, -2)
-                case "HDR10+":
-                    HStack(alignment: .firstTextBaseline, spacing: 1) {
-                        Fan().padding(.trailing, 2)
-                        Text("HDR").font(.system(size: 12, weight: .heavy).width(.expanded))
-                        Text("10").font(.system(size: 10, weight: .heavy))
-                            .foregroundStyle(LinearGradient(colors: [Fan.colors[1], Fan.colors[2], Fan.colors[3], Fan.colors[4]], startPoint: .leading, endPoint: .trailing))
-                        Text("+").font(.system(size: 11, weight: .heavy))
-                    }
-                case let other?:
-                    Text(other).font(.system(size: 10.5, weight: .bold)).padding(.horizontal, 5).frame(height: 17)
-                        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 1.3) }
-                case nil: EmptyView()
-                }
+                if let format = info.format, let logo = officialLogo(format) {
+                    Image(uiImage: logo).resizable().scaledToFit().frame(height: format == "Dolby Vision" ? 20 : 16)
+                } else { drawn }
             }
             .foregroundStyle(.white).lineLimit(1).fixedSize()
-            .padding(.horizontal, 8).frame(height: 27)
+            .padding(.horizontal, 8).frame(height: 29)
             .background(.black.opacity(0.35), in: .rect(cornerRadius: 9)).background(.ultraThinMaterial, in: .rect(cornerRadius: 9))
             .accessibilityElement(children: .ignore).accessibilityLabel(info.quality)
         }
     }
 
-    /// The coloured sheets on the left of the HDR10+ logo, each a little taller than the one before.
-    private struct Fan: View {
-        static let colors = [Color(red: 0.89, green: 0.26, blue: 0.2), Color(red: 0.95, green: 0.55, blue: 0.16), Color(red: 0.97, green: 0.8, blue: 0.25),
-                             Color(red: 0.35, green: 0.68, blue: 0.4), Color(red: 0.2, green: 0.56, blue: 0.72)]
-
-        var body: some View {
-            Canvas { context, size in
-                let step = size.width / 5
-                for (index, color) in Self.colors.enumerated() {
-                    let left = Double(index) * step, tall = size.height * (0.55 + 0.1125 * Double(index))
-                    var sheet = Path()
-                    sheet.move(to: CGPoint(x: left, y: (size.height - tall) / 2 + 1.2))
-                    sheet.addLine(to: CGPoint(x: left + step * 1.15, y: (size.height - tall) / 2))
-                    sheet.addLine(to: CGPoint(x: left + step * 1.15, y: (size.height + tall) / 2))
-                    sheet.addLine(to: CGPoint(x: left, y: (size.height + tall) / 2 - 1.2))
-                    sheet.closeSubpath()
-                    context.fill(sheet, with: .color(color))
-                }
-            }
-            .frame(width: 17, height: 14).alignmentGuide(.firstTextBaseline) { $0.height * 0.86 }
+    @ViewBuilder private var drawn: some View {
+        switch info.format {
+        case "Dolby Vision":
+            DoubleD(height: 13)
+            VStack(alignment: .leading, spacing: -1) {
+                Text("Dolby").font(.system(size: 11, weight: .bold))
+                Text("VISION").font(.system(size: 6.5, weight: .semibold)).kerning(1.7)
+            }.padding(.leading, -2)
+        case let other?:
+            Text(other).font(.system(size: 10.5, weight: .bold)).padding(.horizontal, 5).frame(height: 17)
+                .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 1.3) }
+        case nil: EmptyView()
         }
     }
 }

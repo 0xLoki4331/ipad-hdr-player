@@ -4,3 +4,5 @@ build/
 Payload/
 .build/
 Tests/Shares/Sources/Check/Shares.swift
+# The official logos are trademarks: added to the app on the laptop, never published.
+Logos/
