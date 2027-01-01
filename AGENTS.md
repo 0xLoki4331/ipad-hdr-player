@@ -35,7 +35,7 @@ Then, for every build that is handed over:
 4. The user installs it with Sideloadly over the old one. The signature lasts 7 days.
 
 `HDRPlayer.ipa` is the official version. Replace it only when the user says so, keep the old one as
-`HDRPlayer-<version>.ipa`, and tag the commit `v<version>`.
+`Old versions/HDRPlayer-<version>.ipa`, and tag the commit `v<version>`.
 
 A new push cancels the build under way. "The job was not acquired by Runner" means GitHub had no free Mac: run
 `gh run rerun <id>`.

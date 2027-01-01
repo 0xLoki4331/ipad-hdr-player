@@ -7,15 +7,15 @@ This file is public, so the privacy rules in `AGENTS.md` apply to it.
 
 | Version | State | What it brought |
 | --- | --- | --- |
-| 1.0 | Was official, tag `v1.0` | Player, library with posters, show pages |
-| 1.1 | Never official | Films played from a folder a Windows laptop shares |
-| 1.2 | Replaced | Next Episode card, Skip Intro, preview on the time bar, pinch to fill, audio language, Home banner, format logos, new icon |
-| **1.2.2** | **Official since 1 January 2027**, tag `v1.2.2` | Next Episode button, early credits, title over the time bar, darker glass, instant middle tap, larger preview |
+| **1.0** | **Official since 1 January 2027**, tag `v1.0` | Everything up to now: library with posters and show pages, films from the laptop, Next Episode, Skip Intro, preview on the time bar, pinch to fill, format logos, orange icon |
+
+The user had the numbering start again at 1.0. This version was built as 1.2.2, and commits before it mention 1.1 to 1.2.2.
+An earlier 1.0 is tagged `v1.0-old`. The install files of all of these are on the laptop, in `Old versions/`.
 
 ## Seen working on the iPad
 
 - Dolby Vision Profile 8.1 and HDR10 films, brightness swipe, posters, show pages, cast.
-- 1.2.2 as a whole: "it looks good". The user did not say which parts they tried.
+- 1.0 as a whole: "it looks good". The user did not say which parts they tried.
 
 ## Not confirmed yet
 
@@ -40,9 +40,9 @@ This file is public, so the privacy rules in `AGENTS.md` apply to it.
 
 ## Next
 
-1. **1.3, subtitles:** load `.srt` and `.ass` files that sit next to a film; show styled subtitles with their own fonts,
+1. **1.1, subtitles:** load `.srt` and `.ass` files that sit next to a film; show styled subtitles with their own fonts,
    colours and positions. Today every subtitle gets one plain style.
-2. **1.4, library:** Picture in Picture, favourites, Recently Added, deleting a film in the app (always asking first), cast
+2. **1.2, library:** Picture in Picture, favourites, Recently Added, deleting a film in the app (always asking first), cast
    photos for films if a free source exists.
 
 Offered and not asked for: a sleep timer. Not planned: Trakt, playlists, anything that needs a paid Apple account.
