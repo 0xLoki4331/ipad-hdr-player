@@ -25,6 +25,7 @@ An earlier 1.0 is tagged `v1.0-old`. The install files of all of these are on th
 - 1.0.2: the new player layout, and everything about its sound (listed below). The simulator touch test failed on it
   before its first picture: the short clip reached its end without ever being paused. It has no earlier run to compare
   with, so this does not show that the layout is broken.
+  Runs made to photograph the new screen gave no picture either; in the last, GitHub's Mac stopped responding, cause unknown.
 - The Next Episode card at early credits, and the library moving on after leaving during them.
 - Playing from the laptop: speed with a large 4K film, and the Windows helper itself. Only checked against Samba.
 - Dolby Vision Profile 5 and 7, Atmos, picture-based subtitles, volume swipe.
