@@ -113,7 +113,7 @@ struct SettingsPanel: View {
     @AppStorage(PlayMode.key) private var mode = PlayMode.nextEpisode
     @AppStorage(skipIntervalKey) private var interval = 10
     @AppStorage(Player.spatialAudioKey) private var spatialAudio = true
-    @AppStorage(Player.headphoneSurroundKey) private var headphoneSurround = true
+    @AppStorage(Player.headphoneSurroundKey) private var headphoneSurround = false
     @AppStorage(SubtitleStyle.sizeKey) private var size = SubtitleStyle.sizeDefault
     @AppStorage(SubtitleStyle.fontKey) private var font = ""
     @AppStorage(SubtitleStyle.positionKey) private var position = SubtitleStyle.positionDefault

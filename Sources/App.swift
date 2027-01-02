@@ -215,10 +215,10 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Headphones without Spatial Audio of their own get surround made for two ears.
+    /// Headphones without Spatial Audio of their own can get surround made for two ears. Off until asked for: it takes
+    /// only the 5.1 part of Dolby Digital Plus Atmos, which is otherwise left for Apple to play.
     private var headphoneShaping: AudioShaping {
-        let wanted = UserDefaults.standard.object(forKey: Self.headphoneSurroundKey) as? Bool ?? true
-        return AudioShaping(binaural: wanted && output == .headphones)
+        AudioShaping(binaural: UserDefaults.standard.bool(forKey: Self.headphoneSurroundKey) && output == .headphones)
     }
 
     /// Also for the switch. The engine reloads at the same place if this changes anything.
