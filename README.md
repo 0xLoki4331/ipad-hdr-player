@@ -56,9 +56,9 @@ The laptop has to be awake while you watch. Every video in every folder the acco
 - Swipe up or down on the **right** for brightness, on the **left** for volume.
 - Tap the **middle** to pause or play. Tap anywhere else for the controls: back, play and forward in the middle, the time
   bar below, and **Next Episode** at the bottom right.
-- 7.1, Dolby Atmos (Digital Plus and TrueHD) and DTS:X keep their channels on the iPad's speakers and on headphones. On
-  headphones without Apple's Spatial Audio, Settings has **Headphone surround**, off at first. The line under it says what
-  you are hearing.
+- On the iPad's speakers, 7.1, Dolby Atmos (Digital Plus and TrueHD) and DTS:X are no longer cut down to 5.1.
+- Headphones without Apple's Spatial Audio get a stereo mix, unless **Headphone surround** in Settings is on (off at first).
+  The line under the switch says what you are hearing.
 - A film in Dolby Vision, HDR10+, HDR10 or HLG shows which one for a few seconds as it starts.
 - Pinch out to fill the screen, pinch in to see the whole picture again.
 - Hold the time bar to see the film at your finger.

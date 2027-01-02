@@ -22,8 +22,9 @@ An earlier 1.0 is tagged `v1.0-old`. The install files of all of these are on th
 ## Not confirmed yet
 
 - 1.0.1: the size of the preview picture while dragging the time bar.
-- 1.0.2: the new player layout, and everything about its sound (listed below). The simulator touch test failed on it with
-  no reason kept.
+- 1.0.2: the new player layout, and everything about its sound (listed below). The simulator touch test failed on it
+  before its first picture: the short clip reached its end without ever being paused. It has no earlier run to compare
+  with, so this does not show that the layout is broken.
 - The Next Episode card at early credits, and the library moving on after leaving during them.
 - Playing from the laptop: speed with a large 4K film, and the Windows helper itself. Only checked against Samba.
 - Dolby Vision Profile 5 and 7, Atmos, picture-based subtitles, volume swipe.
@@ -53,7 +54,7 @@ The user listens on the
 iPad's speakers and Sony WH-1000XM5 headphones, nothing else.
 
 - Speakers: `audioBridgeMode = .lossless`, the `TrueHDObjectAudio` and `DTSXObjectAudio` traits, `objectAudioRendering`.
-  Today TrueHD and DTS-HD 7.1 are re-encoded to lossy 5.1 and their heights are lost. Dolby Digital Plus Atmos is
+  Before 1.0.2, TrueHD and DTS-HD 7.1 were re-encoded to lossy 5.1 and their heights were lost. Dolby Digital Plus Atmos is
   already passed through untouched.
 - Headphones: a "Headphone surround" switch (`AudioShaping(binaural: true)`), only with headphones and surround sound.
   It keeps only the 5.1 part of Dolby Digital Plus Atmos, so the user compares it by ear.
