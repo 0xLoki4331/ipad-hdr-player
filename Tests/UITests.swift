@@ -112,7 +112,7 @@ final class UITests: XCTestCase {
                                        "-demoFilm", "Tears of Steel S01E0\(film).mkv", "-glass", take.look, "-dim", take.dim]
                 app.launch()
                 let pause = app.buttons["Pause"]
-                if !pause.waitForExistence(timeout: 30) { point(0.5, 0.25).tap() }
+                if !pause.waitForExistence(timeout: 60) { point(0.5, 0.25).tap() }   // a cold simulator is slow
                 if !pause.waitForExistence(timeout: 20) {
                     try shot("failed-\(scene)-\(take.name)")
                     XCTFail("\(scene) \(take.name): no Pause button\n\(app.debugDescription)")

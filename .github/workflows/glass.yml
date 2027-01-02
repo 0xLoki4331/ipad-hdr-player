@@ -12,7 +12,7 @@ concurrency:
 jobs:
   shots:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen ffmpeg && xcodegen generate
@@ -39,14 +39,20 @@ jobs:
         run: |
           xcodebuild build-for-testing -project HDRPlayer.xcodeproj -scheme HDRPlayer -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/dd -quiet ARCHS=arm64
-      - name: Take the pictures
-        timeout-minutes: 25
-        env:
-          TEST_RUNNER_GLASS: "1"
+      - name: Start the simulated iPad
+        timeout-minutes: 20
         run: |
           devices="$(xcrun simctl list devices available)"
           echo "$devices" | grep -E '^--|iPad Pro 11'
           id=$( (echo "$devices" | grep 'iPad Pro 11'; echo "$devices" | grep iPad) | grep -oE '[0-9A-F-]{36}' | head -1)
+          # Its first start takes minutes, and a test started meanwhile gives up waiting for it.
+          xcrun simctl bootstatus "$id" -b
+          echo "id=$id" >> "$GITHUB_ENV"
+      - name: Take the pictures
+        timeout-minutes: 35
+        env:
+          TEST_RUNNER_GLASS: "1"
+        run: |
           # Not -quiet: what the test did is the only way to see why a picture is missing. Collecting diagnostics after a
           # failure takes ten minutes, so it is off.
           xcodebuild test-without-building -project HDRPlayer.xcodeproj -scheme HDRPlayer -destination "id=$id" \
