@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Check where intros and credits are found
-        run: swiftc Sources/Marks.swift Sources/Title.swift Tests/Marks/main.swift -o /tmp/marks && /tmp/marks
+        run: swiftc Sources/Marks.swift Sources/Title.swift Sources/Sound.swift Tests/Marks/main.swift -o /tmp/marks && /tmp/marks
       - run: brew install xcodegen && xcodegen generate
       - name: Build for iPad, unsigned
         run: |

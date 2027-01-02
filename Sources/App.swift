@@ -65,6 +65,9 @@ final class Player: ObservableObject {
     /// "Off" in the audio list. Lasts until a track is picked or the film is closed.
     @Published private(set) var isMuted = false
     static let spatialAudioKey = "spatialAudio"
+    static let headphoneSurroundKey = "headphoneSurround"
+    /// Speakers or headphones, which decides how surround gets to the ears.
+    @Published private(set) var output = Player.currentOutput()
     @Published private(set) var url: URL?
     @Published private(set) var failure: String?
     @Published private(set) var usesDolbyVision = true
@@ -107,6 +110,11 @@ final class Player: ObservableObject {
         engine.$mediaChapters.combineLatest(engine.$duration).receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.findMarks()
         }.store(in: &subscriptions)
+        // Headphones put on or taken off during a film.
+        NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.outputChanged() }.store(in: &subscriptions)
+        engine.$activeAudioDecoder.removeDuplicates().compactMap { $0 }.sink { Log.write("[app] sound: \($0), to \(Player.currentOutput())") }
+            .store(in: &subscriptions)
         // Every load and audio change makes a new item, which starts with the system's own setting.
         engine.$currentAVPlayerItem.sink { Self.applySpatialAudio(to: $0) }.store(in: &subscriptions)
         engine.$hasFirstFrameReadyForDisplay.removeDuplicates().filter { $0 }.sink { [engine] _ in
@@ -194,6 +202,36 @@ final class Player: ObservableObject {
         fillsScreen = false
         self.url = nil
         failure = nil
+    }
+
+    private static func currentOutput() -> SoundOutput {
+        guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first else { return .other }
+        switch port.portType {
+        case .builtInSpeaker: return .speakers
+        // ponytail: a Bluetooth speaker counts as headphones too, the port does not tell them apart.
+        case .headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .usbAudio:
+            return port.isSpatialAudioEnabled ? .spatialHeadphones : .headphones
+        default: return .other
+        }
+    }
+
+    /// Headphones without Spatial Audio of their own get surround made for two ears.
+    private var headphoneShaping: AudioShaping {
+        let wanted = UserDefaults.standard.object(forKey: Self.headphoneSurroundKey) as? Bool ?? true
+        return AudioShaping(binaural: wanted && output == .headphones)
+    }
+
+    /// Also for the switch. The engine reloads at the same place if this changes anything.
+    func applyHeadphoneSurround() {
+        if url != nil { engine.setAudioShaping(headphoneShaping) }
+    }
+
+    private func outputChanged() {
+        let now = Self.currentOutput()
+        guard now != output else { return }
+        output = now
+        Log.write("[app] sound goes to \(now)")
+        applyHeadphoneSurround()
     }
 
     /// The picture at a place in the film, or just before it.
@@ -349,6 +387,12 @@ final class Player: ObservableObject {
             do {
                 var options = LoadOptions()
                 options.generatesBackgroundScrubPreviews = false   // preview(at:) makes its own
+                // HDMI and AirPlay keep the engine's usual sound: it is not known what gets through them in full.
+                if output != .other {
+                    options.audioBridgeMode = .lossless   // 7.1 stays 7.1
+                    options.objectAudioRendering = .render(.l714)   // TrueHD Atmos and DTS:X keep their heights
+                }
+                options.audioShaping = headphoneShaping
                 if let language = UserDefaults.standard.string(forKey: Self.subtitleLanguageKey) {
                     options.preferredSubtitleLanguages = [language]
                 }
