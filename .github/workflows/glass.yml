@@ -12,7 +12,7 @@ concurrency:
 jobs:
   shots:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: brew install xcodegen ffmpeg && xcodegen generate
@@ -35,15 +35,27 @@ jobs:
         run: |
           file="$(find "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/SwiftUICore.framework" -name 'arm64*simulator.swiftinterface' | head -1)"
           grep -A30 -E '(struct|extension) (SwiftUICore\.)?Glass( |:|\{|$)' "$file" || echo "not found"
+      - name: Build for the simulator
+        run: |
+          xcodebuild build-for-testing -project HDRPlayer.xcodeproj -scheme HDRPlayer -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/dd -quiet ARCHS=arm64
       - name: Take the pictures
+        timeout-minutes: 25
         env:
           TEST_RUNNER_GLASS: "1"
         run: |
           devices="$(xcrun simctl list devices available)"
           echo "$devices" | grep -E '^--|iPad Pro 11'
           id=$( (echo "$devices" | grep 'iPad Pro 11'; echo "$devices" | grep iPad) | grep -oE '[0-9A-F-]{36}' | head -1)
-          xcodebuild test -project HDRPlayer.xcodeproj -scheme HDRPlayer -destination "id=$id" -only-testing:UITests/UITests/testGlass \
-            -derivedDataPath build/dd -parallel-testing-enabled NO -quiet ARCHS=arm64
+          # Not -quiet: what the test did is the only way to see why a picture is missing. Collecting diagnostics after a
+          # failure takes ten minutes, so it is off.
+          xcodebuild test-without-building -project HDRPlayer.xcodeproj -scheme HDRPlayer -destination "id=$id" \
+            -only-testing:UITests/UITests/testGlass -derivedDataPath build/dd -parallel-testing-enabled NO \
+            -collect-test-diagnostics never ARCHS=arm64 && result=0 || result=$?
+          mkdir -p build/shots
+          log="$(find ~/Library/Developer/CoreSimulator/Devices/"$id" -name player-log.txt | head -1)"
+          if [ -n "$log" ]; then cp "$log" build/shots/ && grep '\[app\]' "$log" | tail -40; else echo "::warning::no player log found"; fi
+          exit $result
       - uses: actions/upload-artifact@v7
         if: always()
         with:

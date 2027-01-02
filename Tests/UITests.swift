@@ -100,6 +100,7 @@ final class UITests: XCTestCase {
     /// One picture for each look Apple's glass can be given, over the same still frames. Run by the "Glass pictures" workflow.
     func testGlass() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["GLASS"] != nil, "only for the glass pictures")
+        continueAfterFailure = false   // one broken launch is enough to know
         XCUIDevice.shared.orientation = .landscapeLeft
         let looks = ["clear", "clear-black15", "clear-black30", "clear-black45", "clear-white15", "regular", "regular-black30"]
         var takes = looks.map { (look: $0, dim: "0.12", name: $0) }
@@ -112,7 +113,10 @@ final class UITests: XCTestCase {
                 app.launch()
                 let pause = app.buttons["Pause"]
                 if !pause.waitForExistence(timeout: 30) { point(0.5, 0.25).tap() }
-                XCTAssert(pause.waitForExistence(timeout: 10), "\(scene) \(take.name): the film did not start")
+                if !pause.waitForExistence(timeout: 20) {
+                    try shot("failed-\(scene)-\(take.name)")
+                    XCTFail("\(scene) \(take.name): no Pause button\n\(app.debugDescription)")
+                }
                 pause.tap()
                 XCTAssert(app.buttons["Play"].waitForExistence(timeout: 5))
                 sleep(2)
