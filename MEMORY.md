@@ -50,6 +50,7 @@ iPad's speakers and Sony WH-1000XM5 headphones, nothing else.
   already passed through untouched.
 - Headphones: a "Headphone surround" switch (`AudioShaping(binaural: true)`), only with headphones and surround sound.
   It keeps only the 5.1 part of Dolby Digital Plus Atmos, so the user compares it by ear.
+  It starts off, so that Dolby Digital Plus Atmos stays with Apple unless the user asks for the switch.
 - The engine never drops a Dolby Digital Plus track for a lossless one (`yieldsToLosslessTrack` in 8.0.0), so `.lossless`
   cannot lose an Atmos track. With object audio on, it does prefer TrueHD Atmos and DTS:X.
 - Written on the branch `sound`: not tried on the iPad.

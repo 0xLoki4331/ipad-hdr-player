@@ -112,7 +112,13 @@ final class Player: ObservableObject {
         }.store(in: &subscriptions)
         // Headphones put on or taken off during a film.
         NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.outputChanged() }.store(in: &subscriptions)
+            .sink { [weak self] note in
+                // Headphones taken off: iOS pauses, but the engine still means to play, and the reload below would
+                // start the film aloud on the speakers. So tell it.
+                let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+                if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { self?.engine.pause() }
+                self?.outputChanged()
+            }.store(in: &subscriptions)
         engine.$activeAudioDecoder.removeDuplicates().compactMap { $0 }.sink { Log.write("[app] sound: \($0), to \(Player.currentOutput())") }
             .store(in: &subscriptions)
         // Every load and audio change makes a new item, which starts with the system's own setting.
@@ -387,6 +393,7 @@ final class Player: ObservableObject {
             do {
                 var options = LoadOptions()
                 options.generatesBackgroundScrubPreviews = false   // preview(at:) makes its own
+                output = Self.currentOutput()
                 // HDMI and AirPlay keep the engine's usual sound: it is not known what gets through them in full.
                 if output != .other {
                     options.audioBridgeMode = .lossless   // 7.1 stays 7.1
