@@ -42,6 +42,19 @@ An earlier 1.0 is tagged `v1.0-old`. The install files of all of these are on th
 
 ## Next
 
+**Sound, agreed on 2 January 2027**, right after the new player layout and as a version of its own. The user listens on the
+iPad's speakers and Sony WH-1000XM5 headphones, nothing else.
+
+- Speakers: `audioBridgeMode = .lossless`, the `TrueHDObjectAudio` and `DTSXObjectAudio` traits, `objectAudioRendering`.
+  Today TrueHD and DTS-HD 7.1 are re-encoded to lossy 5.1 and their heights are lost. Dolby Digital Plus Atmos is
+  already passed through untouched.
+- Headphones: a "Headphone surround" switch (`AudioShaping(binaural: true)`), only with headphones and surround sound.
+  It keeps only the 5.1 part of Dolby Digital Plus Atmos, so the user compares it by ear.
+- `.lossless` lets plain DTS-HD beat a Dolby Atmos track in the automatic pick: the app must still take the Atmos one.
+- `TrackInfo.isAtmos` means Dolby Digital Plus only. Show and log what is really playing (`activeAudioDecoder`).
+- LibTrueHD needs its Apache-2.0 text and `NOTICE` shipped with the app.
+- HDMI stays as it is. No receiver is used.
+
 1. **1.1, subtitles:** load `.srt` and `.ass` files that sit next to a film; show styled subtitles with their own fonts,
    colours and positions. Today every subtitle gets one plain style.
 2. **1.2, library:** Picture in Picture, favourites, Recently Added, deleting a film in the app (always asking first), cast
