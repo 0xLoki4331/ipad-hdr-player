@@ -330,10 +330,12 @@ private struct Scrubber: View {
     private func preview(_ time: Double) -> some View {
         VStack(spacing: 8) {
             if let picture {
-                Image(decorative: picture, scale: 1).resizable().scaledToFit().frame(maxWidth: Self.previewWidth, maxHeight: 300)
+                Image(decorative: picture, scale: 1).resizable().scaledToFit()
                     .clipShape(.rect(cornerRadius: 14))
                     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.25)) }
                     .shadow(color: .black.opacity(0.5), radius: 14)
+                    // Fixed, not max: an overlay only offers the height of the bar, which shrank the picture to a sliver.
+                    .frame(width: Self.previewWidth, height: 300, alignment: .bottom)
             }
             Text(timecode(time)).font(.title3.bold().monospacedDigit()).shadow(color: .black.opacity(0.8), radius: 4)
         }

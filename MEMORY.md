@@ -8,6 +8,7 @@ This file is public, so the privacy rules in `AGENTS.md` apply to it.
 | Version | State | What it brought |
 | --- | --- | --- |
 | **1.0** | **Official since 1 January 2027**, tag `v1.0` | Everything up to now: library with posters and show pages, films from the laptop, Next Episode, Skip Intro, preview on the time bar, pinch to fill, format logos, orange icon |
+| 1.0.1 | To be tried on the iPad | The preview picture on the time bar is full size; it was squeezed to a sliver by the height of the bar |
 
 The user had the numbering start again at 1.0. This version was built as 1.2.2, and commits before it mention 1.1 to 1.2.2.
 An earlier 1.0 is tagged `v1.0-old`. The install files of all of these are on the laptop, in `Old versions/`.
@@ -19,6 +20,7 @@ An earlier 1.0 is tagged `v1.0-old`. The install files of all of these are on th
 
 ## Not confirmed yet
 
+- 1.0.1: the size of the preview picture while dragging the time bar.
 - The Next Episode card at early credits, and the library moving on after leaving during them.
 - Playing from the laptop: speed with a large 4K film, and the Windows helper itself. Only checked against Samba.
 - Dolby Vision Profile 5 and 7, Atmos, picture-based subtitles, volume swipe.
