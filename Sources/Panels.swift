@@ -113,6 +113,7 @@ struct SettingsPanel: View {
     @AppStorage(PlayMode.key) private var mode = PlayMode.nextEpisode
     @AppStorage(skipIntervalKey) private var interval = 10
     @AppStorage(Player.spatialAudioKey) private var spatialAudio = true
+    @AppStorage(Player.headphoneSurroundKey) private var headphoneSurround = false
     @AppStorage(SubtitleStyle.sizeKey) private var size = SubtitleStyle.sizeDefault
     @AppStorage(SubtitleStyle.fontKey) private var font = ""
     @AppStorage(SubtitleStyle.positionKey) private var position = SubtitleStyle.positionDefault
@@ -141,10 +142,22 @@ struct SettingsPanel: View {
         return ["pgs", "dvb", "dvd", "vobsub", "xsub"].contains { codec.contains($0) }
     }
 
-    /// The setting does nothing to stereo, and does not reach the engine's own decoder.
+    private var audioTrack: TrackInfo? { engine.audioTracks.first { $0.id == engine.activeAudioTrackIndex } }
+    private var isSurround: Bool { (audioTrack?.channels ?? 0) > 2 }
+
+    /// Apple's setting does nothing to stereo or to other makers' headphones, and does not reach the engine's own decoder.
     private var hasSpatialAudio: Bool {
-        engine.currentAVPlayerItem != nil
-            && (engine.audioTracks.first { $0.id == engine.activeAudioTrackIndex }?.channels ?? 0) > 2
+        engine.currentAVPlayerItem != nil && isSurround && player.output.hasSpatialAudio
+    }
+
+    private var hasHeadphoneSurround: Bool { player.output == .headphones && isSurround }
+
+    /// What is coming out, in words; nil while muted or before the engine knows.
+    private var heard: String? {
+        guard !player.isMuted, let track = audioTrack, let pipeline = engine.activeAudioDecoder else { return nil }
+        return nowHearing(channels: track.channels, pipeline: pipeline, isAtmos: track.isAtmos, output: player.output,
+                          spatial: engine.currentAVPlayerItem == nil ? nil : spatialAudio,
+                          binaural: engine.audioShaping.binaural && engine.audioShapingState == .applied)
     }
 
     @ViewBuilder private var playback: some View {
@@ -162,12 +175,20 @@ struct SettingsPanel: View {
         row("Fill the screen", "arrow.up.left.and.arrow.down.right", note: "Cuts off the edges. Or pinch.") {
             Toggle("Fill the screen", isOn: $player.fillsScreen).labelsHidden().tint(accent)
         }
-        if hasSpatialAudio {
+        if hasSpatialAudio || hasHeadphoneSurround || heard != nil {
             heading("Sound")
-            row("Spatial Audio", "person.spatialaudio.fill", note: "For surround sound") {
-                Toggle("Spatial Audio", isOn: $spatialAudio).labelsHidden().tint(accent)
-                    .onChange(of: spatialAudio) { Player.applySpatialAudio(to: engine.currentAVPlayerItem) }
+            if hasSpatialAudio {
+                row("Spatial Audio", "person.spatialaudio.fill", note: "For surround sound") {
+                    Toggle("Spatial Audio", isOn: $spatialAudio).labelsHidden().tint(accent)
+                        .onChange(of: spatialAudio) { Player.applySpatialAudio(to: engine.currentAVPlayerItem) }
+                }
+            } else if hasHeadphoneSurround {
+                row("Headphone surround", "headphones", note: "Surround made for two ears") {
+                    Toggle("Headphone surround", isOn: $headphoneSurround).labelsHidden().tint(accent)
+                        .onChange(of: headphoneSurround) { player.applyHeadphoneSurround() }
+                }
             }
+            if let heard { Text("Now hearing: \(heard)").font(.footnote).foregroundStyle(.white.opacity(0.6)) }
         }
     }
 

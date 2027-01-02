@@ -1,4 +1,4 @@
-// swiftc Sources/Marks.swift Sources/Title.swift Tests/Marks/main.swift && ./main
+// swiftc Sources/Marks.swift Sources/Title.swift Sources/Sound.swift Tests/Marks/main.swift && ./main
 func check(_ isRight: Bool, line: Int = #line) { if !isRight { fatalError("line \(line)") } }
 typealias Part = Marks.Part
 
@@ -31,4 +31,13 @@ check(Marks(chapters: [Part(name: "Intro", start: 30, end: 90)], online: online,
 // Two versions of an episode are not each other's next one.
 let names = ["A.Show.S01E01.1080p.mkv", "A.Show.S01E01.2160p.mkv", "A.Show.S01E03.mkv", "A.Show.S02E01.mkv"].map(displayTitle)
 check(names.firstIndex { names[0].isBefore($0) } == 2 && names.firstIndex { names[2].isBefore($0) } == 3 && !names.contains { names[3].isBefore($0) })
+
+// The line under the sound switch.
+check(nowHearing(channels: 8, pipeline: "TRUEHD → FLAC bridge", isAtmos: false, output: .speakers, spatial: true, binaural: false) == "7.1 surround, as Spatial Audio")
+check(nowHearing(channels: 8, pipeline: "TRUEHD Atmos → binaural (7.1.4)", isAtmos: false, output: .headphones, spatial: true, binaural: true) == "Headphone surround, from Dolby Atmos")
+check(nowHearing(channels: 6, pipeline: "EAC3 → FLAC bridge (shaped)", isAtmos: true, output: .headphones, spatial: true, binaural: true) == "Headphone surround, from 5.1 (without the Atmos height)")
+check(nowHearing(channels: 6, pipeline: "Stream-copy (EAC3+JOC Atmos)", isAtmos: true, output: .headphones, spatial: true, binaural: false) == "Dolby Atmos, mixed down to stereo")
+check(nowHearing(channels: 6, pipeline: "Stream-copy (EAC3 5.1 core; Atmos objects decode silent)", isAtmos: true, output: .speakers, spatial: false, binaural: false) == "5.1 surround, mixed down to stereo")
+check(nowHearing(channels: 8, pipeline: "DCA → EAC3 bridge", isAtmos: false, output: .other, spatial: true, binaural: false) == "5.1 surround")
+check(nowHearing(channels: 2, pipeline: "Stream-copy (AAC)", isAtmos: false, output: .speakers, spatial: true, binaural: false) == "Stereo")
 print("ok")
