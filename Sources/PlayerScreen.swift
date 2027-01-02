@@ -3,31 +3,9 @@ import SwiftUI
 
 extension Glass {
     /// For the controls on the film. The regular glass puts a white haze on a dark picture, which is glaring in HDR.
-    static let film: Glass = {
-        #if DEBUG
-        // Only for the glass pictures (testGlass in Tests/UITests.swift). The installed app is a Release build.
-        switch UserDefaults.standard.string(forKey: "glass") {
-        case "clear": return .clear
-        case "clear-black15": return .clear.tint(.black.opacity(0.15))
-        case "clear-black45": return .clear.tint(.black.opacity(0.45))
-        case "clear-white15": return .clear.tint(.white.opacity(0.15))
-        case "regular": return .regular
-        case "regular-black30": return .regular.tint(.black.opacity(0.3))
-        default: break
-        }
-        #endif
-        return .clear.tint(.black.opacity(0.3))
-    }()
+    static let film = Glass.clear.tint(.black.opacity(0.3))
     /// With text to read on it.
     static let panel = Glass.regular.tint(.black.opacity(0.3))
-}
-
-/// How much the picture is dimmed behind the controls.
-private var controlsDim: Double {
-    #if DEBUG
-    if let tried = UserDefaults.standard.string(forKey: "dim").flatMap(Double.init) { return tried }
-    #endif
-    return 0.12
 }
 
 /// The panels that open in a corner over the player. Playback and subtitles are the two tabs of the settings.
@@ -60,7 +38,7 @@ struct PlayerScreen: View {
                 .allowsHitTesting(false).accessibilityHidden(true)
             // Barely dims the picture behind the controls, but not while styling subtitles: their brightness has
             // to be judged against the real picture.
-            Color.black.opacity(controlsVisible && !isStyling ? controlsDim : 0).allowsHitTesting(false)
+            Color.black.opacity(controlsVisible && !isStyling ? 0.12 : 0).allowsHitTesting(false)
             // The time bar and the title sit on the picture itself.
             LinearGradient(stops: [.init(color: .clear, location: 0.62), .init(color: .black.opacity(0.5), location: 1)],
                            startPoint: .top, endPoint: .bottom)

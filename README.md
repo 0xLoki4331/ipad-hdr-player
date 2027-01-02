@@ -3,6 +3,7 @@
 An iPad player for Dolby Vision / HDR10 / HDR10+ / HLG video in MKV, MP4, TS, AVI, WebM and more.
 Playback is [AetherEngine](https://github.com/superuser404notfound/AetherEngine) (LGPL-3.0), which
 repackages MKV on the fly so Apple's own decoder plays the Dolby Vision. Needs iPadOS 26+.
+TrueHD Atmos is unpacked by [LibTrueHD](https://github.com/superuser404notfound/LibTrueHD) (MIT and Apache-2.0).
 Shared folders are read with [SMBClient](https://github.com/kishikawakatsumi/SMBClient) (MIT, © Kishikawa Katsumi).
 
 GitHub Actions builds it, so no Mac is involved. Every push to `main` produces an unsigned `HDRPlayer.ipa`.
@@ -53,7 +54,11 @@ The laptop has to be awake while you watch. Every video in every folder the acco
 ## Controls
 
 - Swipe up or down on the **right** for brightness, on the **left** for volume.
-- Tap the **middle** to pause or play. Tap anywhere else for the controls.
+- Tap the **middle** to pause or play. Tap anywhere else for the controls: back, play and forward in the middle, the time
+  bar below, and **Next Episode** at the bottom right.
+- 7.1, Dolby Atmos (Digital Plus and TrueHD) and DTS:X keep their channels on the iPad's speakers and on headphones. On
+  headphones without Apple's Spatial Audio, Settings has **Headphone surround**, off at first. The line under it says what
+  you are hearing.
 - A film in Dolby Vision, HDR10+, HDR10 or HLG shows which one for a few seconds as it starts.
 - Pinch out to fill the screen, pinch in to see the whole picture again.
 - Hold the time bar to see the film at your finger.
@@ -63,7 +68,7 @@ The laptop has to be awake while you watch. Every video in every folder the acco
 - Double-tap the right side to skip ahead, the left side to go back. Keep tapping to skip further.
 - **Switches button:** a Playback tab with speed, how far a skip goes and what happens when a film ends, and a
   Subtitles tab with font, size, position, brightness (separate for HDR and SDR) and delay.
-- **List button:** audio and subtitle tracks, and the format. A Dolby Vision film can be switched to the HDR10
+- **Speech bubble button:** audio and subtitle tracks, and the format. A Dolby Vision film can be switched to the HDR10
   picture inside it, to compare the two.
 - **Stack button, top right:** the other films in the app's folder, chapters, and screenshots.
 

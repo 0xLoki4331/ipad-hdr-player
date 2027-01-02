@@ -69,16 +69,6 @@ struct LibraryView: View {
             }
         }
         .onAppear {
-            #if DEBUG
-            // The glass pictures: films copied into the app's folder, so one is an episode with a next one.
-            if let folder = UserDefaults.standard.string(forKey: "demoFolder"), let name = UserDefaults.standard.string(forKey: "demoFilm") {
-                for file in (try? FileManager.default.contentsOfDirectory(at: URL(filePath: folder), includingPropertiesForKeys: nil)) ?? [] {
-                    try? FileManager.default.copyItem(at: file, to: .documentsDirectory.appending(path: file.lastPathComponent))
-                }
-                library.refresh()
-                if let film = Player.libraryFiles().first(where: { $0.lastPathComponent == name }) { player.open(film) }
-            }
-            #endif
             // Used by Tests/UITests.swift; a simulator app can read the Mac's files.
             if let path = UserDefaults.standard.string(forKey: "autoplay") {
                 player.open(URL(filePath: path))

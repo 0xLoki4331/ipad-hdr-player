@@ -97,32 +97,6 @@ final class UITests: XCTestCase {
         XCTAssert(app.buttons["Play"].waitForExistence(timeout: 5), "a middle tap should pause")
     }
 
-    /// One picture for each look Apple's glass can be given, over the same still frames. Run by the "Glass pictures" workflow.
-    func testGlass() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["GLASS"] != nil, "only for the glass pictures")
-        continueAfterFailure = false   // one broken launch is enough to know
-        XCUIDevice.shared.orientation = .landscapeLeft
-        let takes = [(look: "clear-black30", dim: "0.12", name: "final")]   // the look the app ships
-        for (scene, film) in [("bright", 1), ("dim", 2), ("bars", 3)] {
-            for take in takes {
-                app.terminate()
-                app.launchArguments = ["-demoFolder", root.appending(path: "build/glass").path,
-                                       "-demoFilm", "Tears of Steel S01E0\(film).mkv", "-glass", take.look, "-dim", take.dim]
-                app.launch()
-                let pause = app.buttons["Pause"]
-                if !pause.waitForExistence(timeout: 60) { point(0.5, 0.25).tap() }   // a cold simulator is slow
-                if !pause.waitForExistence(timeout: 20) {
-                    try shot("failed-\(scene)-\(take.name)")
-                    XCTFail("\(scene) \(take.name): no Pause button\n\(app.debugDescription)")
-                }
-                pause.tap()
-                XCTAssert(app.buttons["Play"].waitForExistence(timeout: 5))
-                sleep(2)
-                try shot("\(scene)-\(take.name)")
-            }
-        }
-    }
-
     // MARK: Helpers
 
     private func point(_ x: Double, _ y: Double) -> XCUICoordinate {

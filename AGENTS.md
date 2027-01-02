@@ -44,7 +44,7 @@ A new push cancels the build under way. "The job was not acquired by Runner" mea
 
 | What | How |
 | --- | --- |
-| Intro, credits and next-episode order (`Marks.swift`, `Title.swift`) | `Tests/Marks/main.swift`, runs before every build |
+| Intro, credits and next-episode order, and the sound line (`Marks.swift`, `Title.swift`, `Sound.swift`) | `Tests/Marks/main.swift`, runs before every build |
 | Reading shared folders (`Engine/Sources/Engine/Shares.swift`) | `Tests/Shares/run.sh` against Samba, runs when that file changes |
 | Touch test in the simulator | `Tests/UITests.swift`, only when "Build IPA" is started by hand. The user prefers to test on the iPad, so do not wait for it |
 | How Apple draws the icon | "Icon preview" workflow, runs when `Sources/AppIcon.icon` changes. Its pictures are Display P3: convert them before judging colours on Windows |
@@ -62,6 +62,8 @@ Without a Mac, `player-log.txt` in the app's folder is the only view into a prob
 | `Prompts.swift`, `Marks.swift` | Skip Intro and the Next Episode card; where intro and credits are |
 | `Panels.swift` | Settings, audio and subtitles, queue |
 | `Subtitles.swift` | Drawing subtitles and their style |
+| `Sound.swift` | The "Now hearing" line. How sound is played is set in `App.swift` |
+| `Licences/` | Licence texts that ship inside the app |
 | `FormatBadge.swift` | Format logo at the start of a film, the 4K/HD tag, the format logo on a page |
 | `Library.swift` | Titles, what was watched, file info, Cinemeta, TVmaze, IntroDB, pictures on disk |
 | `LibraryView.swift`, `TitlePage.swift` | Home, grids and search; the page of a film or show |
