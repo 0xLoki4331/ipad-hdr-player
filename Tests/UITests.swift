@@ -102,9 +102,7 @@ final class UITests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["GLASS"] != nil, "only for the glass pictures")
         continueAfterFailure = false   // one broken launch is enough to know
         XCUIDevice.shared.orientation = .landscapeLeft
-        let looks = ["clear", "clear-black15", "clear-black30", "clear-black45", "clear-white15", "regular", "regular-black30"]
-        var takes = looks.map { (look: $0, dim: "0.12", name: $0) }
-        takes.append((look: "clear", dim: "0.35", name: "clear-dimmed-picture"))
+        let takes = [(look: "clear-black30", dim: "0.12", name: "final")]   // the look the app ships
         for (scene, film) in [("bright", 1), ("dim", 2), ("bars", 3)] {
             for take in takes {
                 app.terminate()
