@@ -54,6 +54,8 @@ iPad's speakers and Sony WH-1000XM5 headphones, nothing else.
 - `TrackInfo.isAtmos` means Dolby Digital Plus only. Show and log what is really playing (`activeAudioDecoder`).
 - LibTrueHD needs its Apache-2.0 text and `NOTICE` shipped with the app.
 - HDMI stays as it is. No receiver is used.
+- The Spatial Audio switch only sets `allowedAudioSpatializationFormats`, which changes nothing on the Sony headphones (the
+  user hears no difference). Show it only when the route can do it (`isSpatialAudioEnabled` on the output port).
 
 1. **1.1, subtitles:** load `.srt` and `.ass` files that sit next to a film; show styled subtitles with their own fonts,
    colours and positions. Today every subtitle gets one plain style.
