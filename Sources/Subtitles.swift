@@ -77,7 +77,7 @@ struct SubtitleLayer: View {
             .alignmentGuide(.bottom) { text in
                 let margin = geo.size.height * 0.02
                 let raised = margin + max(0, geo.size.height - 2 * margin - text.height) * position
-                return text.height + (lifted ? max(raised, 155) : raised)
+                return text.height + (lifted ? max(raised, 195) : raised)
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
             .animation(.easeInOut(duration: 0.25), value: lifted)

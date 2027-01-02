@@ -3,9 +3,31 @@ import SwiftUI
 
 extension Glass {
     /// For the controls on the film. The regular glass puts a white haze on a dark picture, which is glaring in HDR.
-    static let film = Glass.clear.tint(.black.opacity(0.3))
+    static let film: Glass = {
+        #if DEBUG
+        // Only for the glass pictures (testGlass in Tests/UITests.swift). The installed app is a Release build.
+        switch UserDefaults.standard.string(forKey: "glass") {
+        case "clear": return .clear
+        case "clear-black15": return .clear.tint(.black.opacity(0.15))
+        case "clear-black45": return .clear.tint(.black.opacity(0.45))
+        case "clear-white15": return .clear.tint(.white.opacity(0.15))
+        case "regular": return .regular
+        case "regular-black30": return .regular.tint(.black.opacity(0.3))
+        default: break
+        }
+        #endif
+        return .clear.tint(.black.opacity(0.3))
+    }()
     /// With text to read on it.
     static let panel = Glass.regular.tint(.black.opacity(0.3))
+}
+
+/// How much the picture is dimmed behind the controls.
+private var controlsDim: Double {
+    #if DEBUG
+    if let tried = UserDefaults.standard.string(forKey: "dim").flatMap(Double.init) { return tried }
+    #endif
+    return 0.12
 }
 
 /// The panels that open in a corner over the player. Playback and subtitles are the two tabs of the settings.
@@ -38,20 +60,32 @@ struct PlayerScreen: View {
                 .allowsHitTesting(false).accessibilityHidden(true)
             // Barely dims the picture behind the controls, but not while styling subtitles: their brightness has
             // to be judged against the real picture.
-            Color.black.opacity(controlsVisible && !isStyling ? 0.12 : 0).allowsHitTesting(false)
+            Color.black.opacity(controlsVisible && !isStyling ? controlsDim : 0).allowsHitTesting(false)
+            // The time bar and the title sit on the picture itself.
+            LinearGradient(stops: [.init(color: .clear, location: 0.62), .init(color: .black.opacity(0.5), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .opacity(controlsVisible && !isStyling ? 1 : 0).allowsHitTesting(false)
             TouchSurface(player: player, showsSkipBadge: !controlsVisible, pinch: $pinch) { showControls = !controlsVisible; lastTouch = .now }
             if let message = player.failure ?? engineError {
                 ContentUnavailableView("Can't play this", systemImage: "exclamationmark.triangle",
                                        description: Text(message)).allowsHitTesting(false)
-            } else if isWaiting || player.isConnecting {
+            }
+            controls.allowsHitTesting(controlsVisible)
+            if controlsVisible, player.failure == nil, engineError == nil {
+                transport
+                    .opacity(isStyling || isScrubbing ? 0 : 1)
+                    .allowsHitTesting(!isStyling && !isScrubbing)
+                    .animation(.smooth(duration: 0.2), value: isScrubbing)
+                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.9).combined(with: .opacity))
+            }
+            if isBusy {
                 ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
                     // A skip lands well before this, and should not flash a spinner.
                     .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.6)), removal: .identity))
             }
-            controls.allowsHitTesting(controlsVisible)
             if panel == nil, !isScrubbing {
                 Prompts(player: player, engine: engine, clock: engine.clock)
-                    .padding(.trailing, 65).padding(.bottom, controlsVisible ? 100 : 44)
+                    .padding(.trailing, 44).padding(.bottom, controlsVisible ? 190 : 44)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
             if let panel {
@@ -110,65 +144,90 @@ struct PlayerScreen: View {
         }
     }
 
+    /// Nothing is moving yet, so a spinner stands where play and pause are.
+    private var isBusy: Bool { player.failure == nil && engineError == nil && (isWaiting || player.isConnecting) }
+
     // MARK: Controls
+
+    /// Back, play and forward, each in its own glass in the middle of the film.
+    private var transport: some View {
+        GlassEffectContainer(spacing: 0) {
+            HStack(spacing: 62) {
+                round(64) {
+                    icon("Back \(interval) seconds", "gobackward.\(interval)", size: 27, box: 64, motion: .back) { player.skip(-Double(interval)) }
+                }
+                round(84) {
+                    icon(engine.state == .playing ? "Pause" : "Play", engine.state == .playing ? "pause.fill" : "play.fill",
+                         size: 38, box: 84, motion: .replace) { player.togglePlay() }
+                        .opacity(isBusy ? 0 : 1)
+                        .animation(isBusy ? .easeIn(duration: 0.2).delay(0.6) : nil, value: isBusy)
+                }
+                round(64) {
+                    icon("Forward \(interval) seconds", "goforward.\(interval)", size: 27, box: 64, motion: .forward) { player.skip(Double(interval)) }
+                }
+            }
+        }
+    }
 
     private var controls: some View {
         GlassEffectContainer(spacing: 0) {
             VStack {
                 if controlsVisible {
                     HStack {
-                        round { icon("Close", "xmark") { player.close() } }
+                        round(45) { icon("Close", "xmark") { player.close() } }
                         Spacer()
-                        round { icon("Now playing", "play.square.stack") { panel = .queue } }
+                        round(45) { icon("Now playing", "play.square.stack") { panel = .queue } }
                     }
                     .padding(.horizontal, 20)
                     .transition(slide(-40))
                 }
                 Spacer()
                 if controlsVisible {
-                    if let url = player.url {
-                        NowPlaying(url: url).id(url)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 87).padding(.bottom, 6)
-                            .opacity(isStyling || isScrubbing ? 0 : 1)   // the preview picture comes up there
-                            .animation(.smooth(duration: 0.2), value: isScrubbing)
-                            .transition(slide(40))
-                    }
-                    HStack(spacing: 16) {
-                        pill {
-                            icon("Back \(interval) seconds", "gobackward.\(interval)", motion: .back) { player.skip(-Double(interval)) }
-                            icon(engine.state == .playing ? "Pause" : "Play",
-                                 engine.state == .playing ? "pause.fill" : "play.fill", size: 24, motion: .replace) { player.togglePlay() }
-                            icon("Forward \(interval) seconds", "goforward.\(interval)", motion: .forward) { player.skip(Double(interval)) }
-                            if player.episode?.next != nil { icon("Next episode", "forward.end.fill") { player.goToNext() } }
+                    // Laid out like the player of the Apple TV app.
+                    VStack(spacing: 6) {
+                        HStack(alignment: .bottom, spacing: 12) {
+                            Group {
+                                if let url = player.url { NowPlaying(url: url).id(url) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            round(44) { icon("Audio and subtitles", "captions.bubble") { panel = .tracks } }
+                            round(44) { icon("Settings", "switch.2") { panel = .playback } }
                         }
+                        .opacity(isStyling || isScrubbing ? 0 : 1)   // the preview picture comes up there
+                        .animation(.smooth(duration: 0.2), value: isScrubbing)
                         Scrubber(player: player, engine: engine, clock: engine.clock, isScrubbing: $isScrubbing)
                             .id(player.url)   // a drag does not go on into the next episode
-                        pill {
-                            icon("Settings", "switch.2") { panel = .playback }
-                            icon("Audio and subtitles", "list.bullet") { panel = .tracks }
+                            .opacity(isStyling ? 0 : 1)   // the text being moved may sit right there
+                        HStack {
+                            Spacer()
+                            if player.episode?.next != nil { nextEpisodeButton }
                         }
+                        .frame(height: 44)   // kept without one, so the bar is always in the same place
+                        .opacity(isStyling ? 0 : 1)
                     }
-                    .padding(.horizontal, 65)
-                    .opacity(isStyling ? 0 : 1)   // the text being moved may sit right there
+                    .padding(.horizontal, 44)
                     .transition(slide(40))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)   // the same size with the rows gone
         }
-        .padding(.top, 37).padding(.bottom, 38)
+        .padding(.top, 37).padding(.bottom, 24)
     }
 
-    private func pill(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 0, content: content).glassEffect(.film.interactive(), in: .capsule)
+    private var nextEpisodeButton: some View {
+        Button { player.goToNext(); lastTouch = .now } label: {
+            Text("Next Episode").font(.body.weight(.semibold)).padding(.horizontal, 22).frame(height: 44).contentShape(Capsule())
+        }
+        .buttonStyle(.plain).glassEffect(.film.interactive(), in: .capsule)
     }
 
-    private func round(@ViewBuilder _ content: () -> some View) -> some View {
-        content().frame(width: 45, height: 45).glassEffect(.film.interactive(), in: .circle)
+    private func round(_ size: Double, @ViewBuilder _ content: () -> some View) -> some View {
+        content().frame(width: size, height: size).glassEffect(.film.interactive(), in: .circle)
     }
 
-    private func icon(_ title: String, _ symbol: String, size: Double = 18, motion: IconButton.Motion = .bounce,
-                      action: @escaping () -> Void) -> some View {
-        IconButton(title: title, symbol: symbol, size: size, motion: motion) { action(); lastTouch = .now }
+    private func icon(_ title: String, _ symbol: String, size: Double = 18, box: Double = 44,
+                      motion: IconButton.Motion = .bounce, action: @escaping () -> Void) -> some View {
+        IconButton(title: title, symbol: symbol, size: size, box: box, motion: motion) { action(); lastTouch = .now }
     }
 
     /// Controls glide in from the edge they sit at.
@@ -231,6 +290,8 @@ private struct IconButton: View {
     let title: String
     let symbol: String
     let size: Double
+    /// The width and height that take the tap: the whole of its glass.
+    let box: Double
     let motion: Motion
     let action: () -> Void
     @State private var taps = 0
@@ -243,7 +304,7 @@ private struct IconButton: View {
                 .symbolEffect(.bounce, value: motion == .bounce ? taps : 0)
                 .symbolEffect(.rotate.clockwise.byLayer, value: motion == .forward ? taps : 0)
                 .symbolEffect(.rotate.counterClockwise.byLayer, value: motion == .back ? taps : 0)
-                .frame(width: 50, height: 44).contentShape(Rectangle())
+                .frame(width: box, height: box).contentShape(Circle())
         }.buttonStyle(.plain).accessibilityLabel(title)
     }
 }
@@ -259,33 +320,35 @@ private struct Scrubber: View {
     /// The film at the finger.
     @State private var picture: CGImage?
     @State private var width = 0.0
-    @State private var line = CGRect.zero
 
     var body: some View {
         let time = min(target ?? clock.currentTime, end)
-        HStack(spacing: 14) {
-            Text(timecode(time))
+        VStack(spacing: 0) {
             GeometryReader { geo in
-                Capsule().fill(.white.opacity(0.25))
-                    .overlay(alignment: .leading) { Rectangle().fill(.white).frame(width: geo.size.width * time / end) }
+                Capsule().fill(.white.opacity(0.3))
+                    .overlay(alignment: .leading) { Rectangle().fill(.white.opacity(0.9)).frame(width: geo.size.width * time / end) }
                     .clipShape(Capsule())
-                    .frame(height: dragging ? 12 : 6)
+                    .frame(height: dragging ? 12 : 7)
                     .frame(maxHeight: .infinity).contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
                         .updating($dragging) { _, state, _ in state = true }
                         .onChanged { target = min(max($0.location.x / geo.size.width, 0), 1) * end })
             }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("scrubber")) } action: { line = $0 }
-            Text("-" + timecode(end - time))
+            .frame(height: 30)
+            // The time so far goes along under the place in the film, the time left stays at the end.
+            ZStack(alignment: .leading) {
+                Text(timecode(time)).frame(width: 80)
+                    .offset(x: min(max(width * time / end - 40, 0), max(width - 170, 0)))
+                    .opacity(dragging ? 0 : 1)   // the preview picture has it then, clear of the finger
+                Text("-" + timecode(end - time)).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .frame(height: 18)
         }
-        .font(.body.monospacedDigit())
-        .padding(.horizontal, 28).frame(height: 44)
-        .glassEffect(.film.interactive(), in: .capsule)
-        .coordinateSpace(.named("scrubber"))
+        .font(.subheadline.weight(.semibold).monospacedDigit()).shadow(color: .black.opacity(0.6), radius: 4)
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .overlay(alignment: .bottomLeading) {
             if dragging {
-                preview(time).offset(x: previewPlace(time), y: -58)
+                preview(time).offset(x: previewPlace(time), y: -50)
                     .transition(.scale(scale: 0.85, anchor: .bottom).combined(with: .opacity))
             }
         }
@@ -323,7 +386,7 @@ private struct Scrubber: View {
 
     /// Over the finger, but not past the ends of the bar.
     private func previewPlace(_ time: Double) -> Double {
-        let middle = Double(line.minX) + Double(line.width) * time / end
+        let middle = width * time / end
         return min(max(middle - Self.previewWidth / 2, 0), max(width - Self.previewWidth, 0))
     }
 
